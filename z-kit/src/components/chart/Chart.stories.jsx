@@ -81,7 +81,7 @@ const withResizableContainer = (Story, context) =>
     );
 
 const meta = {
-    title: 'Components/Chart',
+    title: 'Z-kit/Chart',
     component: Chart,
     decorators: [withResizableContainer, withRTLControl, withDarkModeControl],
     parameters: { layout: 'centered' },
