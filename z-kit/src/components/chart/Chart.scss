@@ -1,0 +1,244 @@
+// Uses the global CSS variables (--gray-*). Fills its parent's width and height.
+
+$marker-headroom: 34px; // room above the plot for the hover value
+$bar-gap: 6px;
+
+.chart {
+    // ---- light theme ----
+    // bar shade by distance from the hovered bar: 0 (hovered) ... 4+ (everything else)
+    --chart-bar-l0: var(--gray-900);
+    --chart-bar-l1: var(--gray-700);
+    --chart-bar-l2: var(--gray-500);
+    --chart-bar-l3: var(--gray-300);
+    --chart-bar-l4: var(--gray-200);
+
+    --chart-text: var(--gray-950);
+    --chart-muted: var(--gray-500);
+    --chart-grid: var(--gray-200);
+    --chart-line: var(--gray-500);
+    --chart-area-top: var(--gray-500);
+    --chart-area-bottom: var(--gray-25);
+    --chart-marker: var(--gray-950);
+    --chart-dot-ring: var(--gray-25);
+
+    // ---- dark theme ----
+    body[data-dark="true"] & {
+        --chart-bar-l0: var(--gray-100);
+        --chart-bar-l1: var(--gray-300);
+        --chart-bar-l2: var(--gray-500);
+        --chart-bar-l3: var(--gray-700);
+        --chart-bar-l4: var(--gray-800);
+
+        --chart-text: var(--gray-50);
+        --chart-muted: var(--gray-500);
+        --chart-grid: var(--gray-800);
+        --chart-line: var(--gray-400);
+        --chart-area-top: var(--gray-500);
+        --chart-area-bottom: var(--gray-950);
+        --chart-marker: var(--gray-50);
+        --chart-dot-ring: var(--gray-950);
+    }
+
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    min-height: 120px;
+    color: var(--chart-text);
+    font-family: 'Inter',
+    system-ui,
+    -apple-system,
+    sans-serif;
+
+    *,
+    *::before,
+    *::after {
+        box-sizing: border-box;
+    }
+
+    small {
+        color: inherit;
+    }
+
+    // ---------- plot ----------
+    &__plot {
+        position: relative;
+        flex: 1 1 auto;
+        min-height: 0;
+        border-bottom: 1px solid var(--chart-grid);
+    }
+
+    &__canvas {
+        position: absolute;
+        inset: $marker-headroom 0 0 0;
+        touch-action: pan-y;
+    }
+
+    // one dashed row per "nice" value, positioned from the bottom
+    &__grid {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+
+        i {
+            --dash: 8px;
+            --gap: 6px;
+
+            position: absolute;
+            left: 0;
+            right: 0;
+            height: 1px;
+            background-color: var(--chart-grid);
+            -webkit-mask-image: repeating-linear-gradient(
+                to right,
+                #000 0 var(--dash),
+                transparent var(--dash) calc(var(--dash) + var(--gap))
+            );
+            mask-image: repeating-linear-gradient(
+                to right,
+                #000 0 var(--dash),
+                transparent var(--dash) calc(var(--dash) + var(--gap))
+            );
+            transition: background-color 0.2s ease, bottom 0.3s ease;
+        }
+    }
+
+    // bars
+    &__bars {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: $bar-gap;
+    }
+
+    &__bar {
+        flex: 1 1 0;
+        min-width: 0;
+        border-radius: 2px;
+        background-color: var(--chart-bar-l4);
+        transition: height 0.3s ease, background-color 0.2s ease, transform 0.2s ease;
+
+        @for $i from 0 through 4 {
+            &--l#{$i} {
+                background-color: var(--chart-bar-l#{$i});
+            }
+        }
+    }
+
+    // area
+    &__area {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+    }
+
+    &__line {
+        fill: none;
+        stroke: var(--chart-line);
+        stroke-width: 1.5px;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+
+    &__stop {
+        &--top {
+            stop-color: var(--chart-area-top);
+            stop-opacity: 0.45;
+        }
+
+        &--bottom {
+            stop-color: var(--chart-area-bottom);
+            stop-opacity: 0;
+        }
+    }
+
+    // hovered point on the area chart
+    &__dot {
+        position: absolute;
+        width: 9px;
+        height: 9px;
+        background-color: var(--chart-marker);
+        border: 2px solid var(--chart-dot-ring);
+        border-radius: 50%;
+        transform: translate(-50%, 50%);
+        pointer-events: none;
+    }
+
+    // hover value
+    &__marker {
+        position: absolute;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+        padding-bottom: 6px;
+        transform: translateX(-50%);
+        pointer-events: none;
+
+        // hidden state: no position transition, so it never glides in from the old spot
+        opacity: 0;
+        filter: blur(4px);
+        transition: opacity 0.18s ease, filter 0.18s ease;
+
+        &--visible {
+            opacity: 1;
+            filter: blur(0);
+            // short ease-out so it keeps up with fast pointer movement
+            transition:
+                opacity 0.18s ease,
+                filter 0.18s ease,
+                left 0.12s cubic-bezier(0.2, 0, 0, 1),
+                bottom 0.12s cubic-bezier(0.2, 0, 0, 1);
+        }
+
+        // while the data tween runs, JS already moves the marker; keep the fade only
+        &--follow {
+            transition: opacity 0.18s ease, filter 0.18s ease;
+        }
+    }
+
+    &__marker-label {
+        font-weight: 400;
+        line-height: 1;
+        white-space: nowrap;
+    }
+
+    &__marker-line {
+        display: block;
+        width: 1.5px;
+        height: 14px;
+        background-color: var(--chart-marker);
+        border-radius: 1px;
+    }
+
+    // ---------- x axis ----------
+    &__axis {
+        position: relative;
+        flex: 0 0 auto;
+        height: 1.1rem;
+        // margin-top: 0.6rem;
+
+        small {
+            position: absolute;
+            top: 0;
+            transform: translateX(-50%);
+            color: var(--chart-muted);
+            white-space: nowrap;
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+
+        &__bar,
+        &__grid i,
+        &__marker,
+        &__marker--visible,
+        &__marker--follow {
+            transition: none;
+        }
+    }
+}
