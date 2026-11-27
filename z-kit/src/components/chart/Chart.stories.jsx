@@ -185,7 +185,7 @@ export const lineChart = {
     args: {
         chartType: 'line',
         points: 20,
-        stacked: false,
+        stacked: true,
         series: 2,
         startColor: 'blue',
     },
@@ -343,7 +343,7 @@ export const radialChart = {
         },
     },
     args: {
-        stacked: false,
+        stacked: true,
         startColor: 'gray',
         value: 1560,
         max: 1830,
@@ -383,7 +383,7 @@ export const lineChartRTL = {
     args: {
         hartType: 'line',
         points: 20,
-        stacked: false,
+        stacked: true,
         series: 2,
         startColor: 'blue',
         rtl: true,
