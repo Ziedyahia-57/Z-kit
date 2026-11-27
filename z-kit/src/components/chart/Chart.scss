@@ -1,7 +1,10 @@
-// Uses the global CSS variables (--gray-*). Fills its parent's width and height.
+@use '../tokens';
+
+// Uses the global CSS variables (--gray-*, --blue-*, ...). Fills its parent's width and height.
 
 $marker-headroom: 34px; // room above the plot for the hover value
 $bar-gap: 6px;
+$series-colors: blue, red, pink, orange, lightblue, green, lime, purple, yellow;
 
 .chart {
     // ---- light theme ----
@@ -19,7 +22,10 @@ $bar-gap: 6px;
     --chart-area-top: var(--gray-500);
     --chart-area-bottom: var(--gray-25);
     --chart-marker: var(--gray-950);
-    --chart-dot-ring: var(--gray-25);
+
+    // gap between stacked bar segments
+    --chart-seg-gap: 4px;
+    --chart-bar-gap: #{$bar-gap};
 
     // ---- dark theme ----
     body[data-dark="true"] & {
@@ -36,7 +42,33 @@ $bar-gap: 6px;
         --chart-area-top: var(--gray-500);
         --chart-area-bottom: var(--gray-950);
         --chart-marker: var(--gray-50);
-        --chart-dot-ring: var(--gray-950);
+    }
+
+    // ---- series colors ----
+    // same tokens as gray, with the color name swapped in. Set on the bar segments
+    // and on the svg <g> of each series, so they override the defaults above.
+    @each $c in $series-colors {
+        &__series--#{$c} {
+            --chart-bar-l0: var(--#{$c}-500);
+            --chart-bar-l1: var(--#{$c}-400);
+            --chart-bar-l2: var(--#{$c}-300);
+            --chart-bar-l3: var(--#{$c}-200);
+            --chart-bar-l4: var(--#{$c}-100);
+            --chart-line: var(--#{$c}-500);
+            --chart-area-top: var(--#{$c}-500);
+            --chart-area-bottom: var(--#{$c}-100);
+
+            body[data-dark="true"] & {
+                --chart-bar-l0: var(--#{$c}-500);
+                --chart-bar-l1: var(--#{$c}-600);
+                --chart-bar-l2: var(--#{$c}-700);
+                --chart-bar-l3: var(--#{$c}-800);
+                --chart-bar-l4: var(--#{$c}-900);
+                --chart-line: var(--#{$c}-400);
+                --chart-area-top: var(--#{$c}-500);
+                --chart-area-bottom: var(--#{$c}-900);
+            }
+        }
     }
 
     display: flex;
@@ -71,7 +103,11 @@ $bar-gap: 6px;
     &__canvas {
         position: absolute;
         inset: $marker-headroom 0 0 0;
+        cursor: crosshair;
         touch-action: pan-y;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-tap-highlight-color: transparent;
     }
 
     // one dashed row per "nice" value, positioned from the bottom
@@ -89,37 +125,41 @@ $bar-gap: 6px;
             right: 0;
             height: 1px;
             background-color: var(--chart-grid);
-            -webkit-mask-image: repeating-linear-gradient(
-                to right,
-                #000 0 var(--dash),
-                transparent var(--dash) calc(var(--dash) + var(--gap))
-            );
-            mask-image: repeating-linear-gradient(
-                to right,
-                #000 0 var(--dash),
-                transparent var(--dash) calc(var(--dash) + var(--gap))
-            );
+            -webkit-mask-image: repeating-linear-gradient(to right,
+                    #000 0 var(--dash),
+                    transparent var(--dash) calc(var(--dash) + var(--gap)));
+            mask-image: repeating-linear-gradient(to right,
+                    #000 0 var(--dash),
+                    transparent var(--dash) calc(var(--dash) + var(--gap)));
             transition: background-color 0.2s ease, bottom 0.3s ease;
         }
     }
 
-    // bars
-    &__bars {
+    // bars: a column per data point, holding one segment per series
+        &__bars {
         position: absolute;
         inset: 0;
         display: flex;
-        align-items: flex-end;
         justify-content: space-between;
-        gap: $bar-gap;
+        gap: var(--chart-bar-gap);   // was $bar-gap
+    }
+
+    &__col {
+        position: relative;
+        flex: 1 1 0;
+        min-width: 0;
+        height: 100%;
+        transition: transform 0.2s ease;
     }
 
     &__bar {
-        flex: 1 1 0;
-        min-width: 0;
+        position: absolute;
+        left: 0;
+        right: 0;
         border-radius: 2px;
-        background-color: var(--chart-bar-l4);
-        transition: height 0.3s ease, background-color 0.2s ease, transform 0.2s ease;
-
+        background-color: var(--chart-bar-l0);
+        transition: height 0.3s ease, bottom 0.3s ease, background-color 0.2s ease;
+        
         @for $i from 0 through 4 {
             &--l#{$i} {
                 background-color: var(--chart-bar-l#{$i});
@@ -127,7 +167,7 @@ $bar-gap: 6px;
         }
     }
 
-    // area
+    // area / line
     &__area {
         position: absolute;
         inset: 0;
@@ -154,18 +194,6 @@ $bar-gap: 6px;
             stop-color: var(--chart-area-bottom);
             stop-opacity: 0;
         }
-    }
-
-    // hovered point on the area chart
-    &__dot {
-        position: absolute;
-        width: 9px;
-        height: 9px;
-        background-color: var(--chart-marker);
-        border: 2px solid var(--chart-dot-ring);
-        border-radius: 50%;
-        transform: translate(-50%, 50%);
-        pointer-events: none;
     }
 
     // hover value
@@ -220,7 +248,7 @@ $bar-gap: 6px;
         position: relative;
         flex: 0 0 auto;
         height: 1.1rem;
-        // margin-top: 0.6rem;
+        margin-top: 0.6rem;
 
         small {
             position: absolute;
@@ -231,9 +259,125 @@ $bar-gap: 6px;
         }
     }
 
+    // ---------- radial ----------
+    // fills use the same --chart-bar-l0..l4 tokens as bars, so gray / series
+    // colors, dark theme and the hover falloff all follow the existing rules
+    &__radial {
+        flex: 1 1 auto;
+        min-height: 0;
+        container-type: size;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    // 200 x 130 viewBox: the box is as large as fits the parent
+    &__radial-box {
+        position: relative;
+        width: min(100cqw, 100cqh * 1.5385);
+        aspect-ratio: 200 / 130;
+    }
+
+    &__radial-svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+        touch-action: pan-y;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    &__arc {
+        transition: fill 0.2s ease, stroke 0.2s ease;
+
+        @for $i from 0 through 4 {
+            &--l#{$i} {
+                fill: var(--chart-bar-l#{$i});
+                stroke: var(--chart-bar-l#{$i});
+            }
+        }
+
+        &--track {
+            fill: var(--chart-grid);
+            stroke: var(--chart-grid);
+        }
+    }
+
+    // arc centre sits at 100/130 of the box height
+    &__radial-center {
+        position: absolute;
+        left: 50%;
+        top: 76.92%;
+        transform: translate(-50%, -90%);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+        text-align: center;
+        pointer-events: none;
+    }
+
+    &__radial-value {
+        font-size: clamp(1.25rem, 7cqw, 2.25rem);
+        font-weight: 500;
+        line-height: 1.1;
+        font-variant-numeric: tabular-nums;
+    }
+
+    &__radial-label {
+        color: var(--chart-muted);
+    }
+
+    // legend (stacked)
+    &__legend {
+        flex: 0 0 auto;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.5rem 1.5rem;
+        margin: 0.75rem 0 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    &__legend-item {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        min-width: 0;
+
+        b {
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+        }
+
+        small {
+            min-width: 2.5em;
+            color: var(--chart-muted);
+            text-align: right;
+        }
+    }
+
+    &__legend-dot {
+        flex: 0 0 auto;
+        width: 0.5rem;
+        height: 0.5rem;
+        border-radius: 50%;
+        background-color: var(--chart-bar-l0);
+    }
+
+    &__legend-label {
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
     @media (prefers-reduced-motion: reduce) {
 
+        &__col,
         &__bar,
+        &__arc,
         &__grid i,
         &__marker,
         &__marker--visible,

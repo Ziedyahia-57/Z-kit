@@ -1,8 +1,21 @@
 import { useEffect, useState } from 'react';
 import Chart from './Chart';
+import { Button } from '../button/Button';
 
 const barData = [4, 7, 11, 9, 14, 11, 11, 14, 11, 17, 6, 11, 9, 14, 11, 11, 14, 11, 14, 9];
 const areaData = [6, 9, 12, 10, 11, 14, 12, 10, 13, 15, 14, 9, 8, 11, 13, 11, 10, 12, 14, 11, 12, 10];
+
+const stackedBarData = [
+    [5, 6, 8, 10, 4, 7, 8, 6, 12, 5, 7, 9, 4, 8, 6, 11, 5, 9, 7, 10],
+    [3, 9, 7, 3, 6, 3, 4, 8, 3, 4, 10, 3, 6, 4, 8, 3, 9, 5, 4, 7],
+];
+
+const stackedAreaData = [
+    areaData,
+    [4, 6, 8, 6, 7, 9, 8, 6, 9, 10, 9, 5, 5, 7, 9, 7, 6, 8, 9, 7, 8, 6],
+];
+
+const START_COLORS = ['gray', 'red', 'orange', 'yellow', 'lime', 'green', 'lightblue', 'blue', 'purple', 'pink'];
 
 const randomData = (count) => Array.from({ length: count }, () => Math.floor(Math.random() * 18) + 3);
 
@@ -89,6 +102,7 @@ const meta = {
         darkmode: { control: 'boolean', table: { category: 'Display' } },
         rtl: { control: 'boolean', table: { category: 'Display' } },
         chartType: { control: 'inline-radio', options: ['line', 'area', 'bar'] },
+        stacked: { control: 'boolean' },
         data: { control: 'object' },
         labels: { control: 'object' },
         containerWidth: { control: { type: 'range', min: 160, max: 900, step: 10 }, table: { category: 'Container' } },
@@ -106,40 +120,35 @@ export default meta;
 
 // Wrapper that manages random data state (Randomize button + auto-refresh).
 // The box is resizable.
-const RandomChart = ({ chartType, points, containerWidth, containerHeight, labels }) => {
-    const [data, setData] = useState(() => randomData(points));
+const MAX_SERIES = 6;
+
+const RandomChart = ({ chartType, points, stacked, series = 2, startColor, containerWidth, containerHeight, labels }) => {
+    const make = () =>
+        stacked ? Array.from({ length: MAX_SERIES }, () => randomData(points)) : randomData(points);
+
+    const [data, setData] = useState(make);
     const [auto, setAuto] = useState(false);
 
-    useEffect(() => setData(randomData(points)), [points]);
+    useEffect(() => setData(make()), [points, stacked]);
 
     useEffect(() => {
         if (!auto) return undefined;
-        const id = setInterval(() => setData(randomData(points)), 1500);
+        const id = setInterval(() => setData(make()), 1500);
         return () => clearInterval(id);
-    }, [auto, points]);
-
-    const buttonStyle = {
-        padding: '6px 12px',
-        border: '1px solid var(--gray-500)',
-        borderRadius: 8,
-        background: 'transparent',
-        color: 'inherit',
-        font: 'inherit',
-        cursor: 'pointer',
-    };
+    }, [auto, points, stacked]);
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, color: 'var(--gray-500)' }}>
             <div style={{ display: 'flex', gap: 8 }}>
-                <button type="button" style={buttonStyle} onClick={() => setData(randomData(points))}>
+                <Button variant = "secondary" monochrome={true} onClick={() => setData(make())}>
                     {labels.randomize}
-                </button>
-                <button type="button" style={buttonStyle} onClick={() => setAuto((a) => !a)}>
+                </Button>
+                <Button variant = "secondary" monochrome={true} onClick={() => setAuto((a) => !a)}>
                     {auto ? labels.stopAuto : labels.auto}
-                </button>
+                </Button>
             </div>
             <ResizableBox width={containerWidth} height={containerHeight}>
-                <Chart chartType={chartType} data={data} />
+                <Chart chartType={chartType} stacked={stacked} series={series} startColor={startColor} data={data} />
             </ResizableBox>
         </div>
     );
@@ -154,6 +163,9 @@ export const lineChart = {
         <RandomChart
             chartType={args.chartType}
             points={args.points}
+            stacked={args.stacked}
+            series={args.series}
+            startColor={args.startColor}
             containerWidth={args.containerWidth}
             containerHeight={args.containerHeight}
             labels={{
@@ -165,11 +177,17 @@ export const lineChart = {
     ),
     argTypes: {
         points: { control: { type: 'range', min: 5, max: 60, step: 1 } },
+        stacked: { control: 'boolean' },
+        series: { control: { type: 'range', min: 1, max: 6, step: 1 }, description: 'Number of series (stacked only)' },
+        startColor: { control: 'select', options: START_COLORS, description: 'Color of the first series; the rest follow the color wheel' },
         data: { control: false },
     },
     args: {
         chartType: 'line',
         points: 20,
+        stacked: false,
+        series: 2,
+        startColor: 'blue',
     },
 };
 
@@ -180,6 +198,9 @@ export const areaChart = {
         <RandomChart
             chartType={args.chartType}
             points={args.points}
+            stacked={args.stacked}
+            series={args.series}
+            startColor={args.startColor}
             containerWidth={args.containerWidth}
             containerHeight={args.containerHeight}
             labels={{
@@ -191,11 +212,17 @@ export const areaChart = {
     ),
     argTypes: {
         points: { control: { type: 'range', min: 5, max: 60, step: 1 } },
+        stacked: { control: 'boolean' },
+        series: { control: { type: 'range', min: 1, max: 6, step: 1 }, description: 'Number of series (stacked only)' },
+        startColor: { control: 'select', options: START_COLORS, description: 'Color of the first series; the rest follow the color wheel' },
         data: { control: false },
     },
     args: {
         chartType: 'area',
         points: 20,
+        stacked: true,
+        series: 2,
+        startColor: 'blue',
     },
 };
 
@@ -206,6 +233,9 @@ export const barChart = {
         <RandomChart
             chartType={args.chartType}
             points={args.points}
+            stacked={args.stacked}
+            series={args.series}
+            startColor={args.startColor}
             containerWidth={args.containerWidth}
             containerHeight={args.containerHeight}
             labels={{
@@ -217,11 +247,108 @@ export const barChart = {
     ),
     argTypes: {
         points: { control: { type: 'range', min: 5, max: 60, step: 1 } },
+        stacked: { control: 'boolean' },
+        series: { control: { type: 'range', min: 1, max: 6, step: 1 }, description: 'Number of series (stacked only)' },
+        startColor: { control: 'select', options: START_COLORS, description: 'Color of the first series; the rest follow the color wheel' },
         data: { control: false },
     },
     args: {
         chartType: 'bar',
         points: 20,
+        stacked: true,
+        series: 2,
+        startColor: 'blue',
+    },
+};
+
+// Radial chart
+
+const RadialDemo = ({ stacked, value, max, data, centerLabel, startColor, containerWidth, containerHeight }) => {
+    const [random, setRandom] = useState(null); // null = show the values from the controls
+
+    // controls changed: go back to what the controls say
+    useEffect(() => setRandom(null), [stacked, value, max, data]);
+
+    const randomize = () =>
+        setRandom(
+            stacked
+                ? data.map(() => Math.floor(Math.random() * 450) + 50)
+                : Math.floor(Math.random() * (max + 1))
+        );
+
+    const shown = stacked ? (random ?? data) : [random ?? value];
+
+    return (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, color: 'var(--gray-500)' }}>
+            <div style={{ display: 'flex', gap: 8 }}>
+                <Button variant="secondary" monochrome={true} onClick={randomize}>
+                    Randomize
+                </Button>
+            </div>
+            <ResizableBox width={containerWidth} height={containerHeight}>
+                <Chart
+                    chartType="radial"
+                    stacked={stacked}
+                    data={shown}
+                    max={stacked ? undefined : max}
+                    centerLabel={centerLabel}
+                    startColor={startColor}
+                    formatValue={(v) => v}
+                />
+            </ResizableBox>
+        </div>
+    );
+};
+
+export const radialChart = {
+    name: 'Radial chart',
+    parameters: { resizableContainer: false },
+    render: (args) => (
+        <RadialDemo
+            stacked={args.stacked}
+            value={args.value}
+            max={args.max}
+            data={args.data}
+            centerLabel={args.centerLabel}
+            startColor={args.startColor}
+            containerWidth={args.containerWidth}
+            containerHeight={args.containerHeight}
+        />
+    ),
+    argTypes: {
+        stacked: {
+            control: 'boolean',
+            description: 'Display multiple stacked segments',
+        },
+        startColor: {
+            control: 'select',
+            options: START_COLORS,
+            description: 'Color of the first segment; the rest follow the color wheel',
+        },
+        value: {
+            control: { type: 'range', min: 0, max: 1830, step: 10 },
+            if: { arg: 'stacked', eq: false },
+        },
+        max: {
+            control: { type: 'range', min: 100, max: 3000, step: 10 },
+            if: { arg: 'stacked', eq: false },
+        },
+        data: {
+            control: 'object',
+            if: { arg: 'stacked', eq: true },
+            description: 'Values for each segment',
+        },
+        centerLabel: {
+            control: 'text',
+        },
+    },
+    args: {
+        stacked: false,
+        startColor: 'gray',
+        value: 1560,
+        max: 1830,
+        data: [450, 360, 450, 300],
+        centerLabel: 'Visitors',
     },
 };
 
@@ -234,6 +361,9 @@ export const lineChartRTL = {
         <RandomChart
             chartType={args.chartType}
             points={args.points}
+            stacked={args.stacked}
+            series={args.series}
+            startColor={args.startColor}
             containerWidth={args.containerWidth}
             containerHeight={args.containerHeight}
             labels={{
@@ -245,11 +375,17 @@ export const lineChartRTL = {
     ),
     argTypes: {
         points: { control: { type: 'range', min: 5, max: 60, step: 1 } },
+        stacked: { control: 'boolean' },
+        series: { control: { type: 'range', min: 1, max: 6, step: 1 }, description: 'Number of series (stacked only)' },
+        startColor: { control: 'select', options: START_COLORS, description: 'Color of the first series; the rest follow the color wheel' },
         data: { control: false },
     },
     args: {
-        chartType: 'line',
+        hartType: 'line',
         points: 20,
+        stacked: false,
+        series: 2,
+        startColor: 'blue',
         rtl: true,
     },
 };
@@ -261,6 +397,9 @@ export const areaChartRTL = {
         <RandomChart
             chartType={args.chartType}
             points={args.points}
+            stacked={args.stacked}
+            series={args.series}
+            startColor={args.startColor}
             containerWidth={args.containerWidth}
             containerHeight={args.containerHeight}
             labels={{
@@ -272,11 +411,17 @@ export const areaChartRTL = {
     ),
     argTypes: {
         points: { control: { type: 'range', min: 5, max: 60, step: 1 } },
+        stacked: { control: 'boolean' },
+        series: { control: { type: 'range', min: 1, max: 6, step: 1 }, description: 'Number of series (stacked only)' },
+        startColor: { control: 'select', options: START_COLORS, description: 'Color of the first series; the rest follow the color wheel' },
         data: { control: false },
     },
     args: {
         chartType: 'area',
         points: 20,
+        stacked: true,
+        series: 2,
+        startColor: 'blue',
         rtl: true,
     },
 };
@@ -288,6 +433,9 @@ export const barChartRTL = {
         <RandomChart
             chartType={args.chartType}
             points={args.points}
+            stacked={args.stacked}
+            series={args.series}
+            startColor={args.startColor}
             containerWidth={args.containerWidth}
             containerHeight={args.containerHeight}
             labels={{
@@ -299,11 +447,17 @@ export const barChartRTL = {
     ),
     argTypes: {
         points: { control: { type: 'range', min: 5, max: 60, step: 1 } },
+        stacked: { control: 'boolean' },
+        series: { control: { type: 'range', min: 1, max: 6, step: 1 }, description: 'Number of series (stacked only)' },
+        startColor: { control: 'select', options: START_COLORS, description: 'Color of the first series; the rest follow the color wheel' },
         data: { control: false },
     },
     args: {
         chartType: 'bar',
         points: 20,
+        stacked: true,
+        series: 2,
+        startColor: 'blue',
         rtl: true,
     },
 };
