@@ -212,6 +212,8 @@ export const areaChart = {
             stacked={args.stacked}
             series={args.series}
             startColor={args.startColor}
+            showXAxis={args.showXAxis}
+            showYAxis={args.showYAxis}
             containerWidth={args.containerWidth}
             containerHeight={args.containerHeight}
             labels={{
@@ -251,6 +253,8 @@ export const barChart = {
             stacked={args.stacked}
             series={args.series}
             startColor={args.startColor}
+            showXAxis={args.showXAxis}
+            showYAxis={args.showYAxis}
             containerWidth={args.containerWidth}
             containerHeight={args.containerHeight}
             labels={{
@@ -390,12 +394,12 @@ export const radialChart = {
     },
     args: {
         stacked: true,
-        startColor: 'gray',
+        startColor: 'blue',
         value: 1560,
         max: 1830,
         data: [450, 360, 450, 300],
         centerLabel: 'Visitors',
-    },
+    }, 
 };
 
 // RTL
@@ -410,6 +414,8 @@ export const lineChartRTL = {
             stacked={args.stacked}
             series={args.series}
             startColor={args.startColor}
+            showXAxis={args.showXAxis}
+            showYAxis={args.showYAxis}
             containerWidth={args.containerWidth}
             containerHeight={args.containerHeight}
             labels={{
@@ -450,6 +456,8 @@ export const areaChartRTL = {
             stacked={args.stacked}
             series={args.series}
             startColor={args.startColor}
+            showXAxis={args.showXAxis}
+            showYAxis={args.showYAxis}
             containerWidth={args.containerWidth}
             containerHeight={args.containerHeight}
             labels={{
@@ -490,6 +498,8 @@ export const barChartRTL = {
             stacked={args.stacked}
             series={args.series}
             startColor={args.startColor}
+            showXAxis={args.showXAxis}
+            showYAxis={args.showYAxis}
             containerWidth={args.containerWidth}
             containerHeight={args.containerHeight}
             labels={{
