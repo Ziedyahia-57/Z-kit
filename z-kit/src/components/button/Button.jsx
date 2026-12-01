@@ -25,7 +25,7 @@ export const Button = ({
 
     return (
 
-        < button
+        <button
             className={`button ${variant} ${size} ${monochrome && 'monochrome'}`}
             disabled={disabled}
             type={submit ? "submit" : "button"}

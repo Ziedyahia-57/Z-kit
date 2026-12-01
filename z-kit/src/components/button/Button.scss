@@ -1,3 +1,4 @@
+@use 'sass:map';
 @use '../tokens';
 
 // Size configuration map
@@ -27,20 +28,21 @@ $button-sizes: (
         transform 0.2s ease;
 
     @each $size, $props in $button-sizes {
-        $padding: map-get($props, padding);
-        $font-size: map-get($props, font-size);
+        $padding: map.get($props, padding);
+        $font-size: map.get($props, font-size);
 
         &.#{$size} {
             padding: $padding;
             font-size: $font-size;
             line-height: $font-size;
-
-            svg {
-                width: $font-size;
-                height: $font-size;
-            }
         }
     }
+
+    svg {
+        block-size: 1.575cap;
+
+    }
+
 }
 
 .button {

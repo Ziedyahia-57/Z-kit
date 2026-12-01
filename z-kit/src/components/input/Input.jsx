@@ -56,7 +56,7 @@ export function Input(props) {
             <span
                 className={`input-icon ${fadeClass}`}
             >
-                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" className="lucide lucide-pencil-icon lucide-pencil"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /><path d="m15 5 4 4" /></svg>
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-pencil-icon lucide-pencil"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /><path d="m15 5 4 4" /></svg>
             </span>
         );
     };
@@ -200,7 +200,7 @@ export function PasswordInput(props) {
             <span
                 className={`input-icon ${fadeClass}`}
             >
-                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" className="lucide lucide-lock-keyhole-icon lucide-lock-keyhole"><circle cx="12" cy="16" r="1" /><rect x="3" y="10" width="18" height="12" rx="2" /><path d="M7 10V7a5 5 0 0 1 10 0v3" /></svg>
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-lock-keyhole-icon lucide-lock-keyhole"><circle cx="12" cy="16" r="1" /><rect x="3" y="10" width="18" height="12" rx="2" /><path d="M7 10V7a5 5 0 0 1 10 0v3" /></svg>
             </span>
         );
     };
@@ -291,7 +291,7 @@ export function EmailInput(props) {
             <span
                 className={`input-icon ${fadeClass}`}
             >
-                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-mail-icon lucide-mail"><path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7" /><rect x="2" y="4" width="20" height="16" rx="2" /></svg>
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-mail-icon lucide-mail"><path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7" /><rect x="2" y="4" width="20" height="16" rx="2" /></svg>
             </span>
         );
     };
@@ -715,7 +715,7 @@ export function PhoneInput(props) {
                     onBlur={handleBlur}
                     placeholder={placeholder}
                     disabled={disabled}
-                    inputmode="numeric"
+                    inputMode="numeric"
                     maxLength={16}
                 />
             </div>
@@ -820,7 +820,7 @@ const DinersClubIcon = ({ width = 20, height = 16 }) => {
 const JcbIcon = ({ width = 20, height = 16 }) => {
     const isDark = useIsDark();
     return (<svg xmlns="http://www.w3.org/2000/svg" width="20" height="14" viewBox="0 0 20 14" fill="none">
-        <path d="M1.9043 0.125H18.0957C19.0806 0.125246 19.8747 0.907107 19.875 1.86621V12.1338C19.8747 13.0929 19.0806 13.8748 18.0957 13.875H1.9043C0.919406 13.8748 0.125251 13.0929 0.125 12.1338V1.86621C0.125252 0.907107 0.919406 0.125246 1.9043 0.125Z" fill={isDark ? '#333333' : '#f2f2f2'} stroke={isDark ? '#4C4C4C' : '#666666'} stroke-width="0.25" />
+        <path d="M1.9043 0.125H18.0957C19.0806 0.125246 19.8747 0.907107 19.875 1.86621V12.1338C19.8747 13.0929 19.0806 13.8748 18.0957 13.875H1.9043C0.919406 13.8748 0.125251 13.0929 0.125 12.1338V1.86621C0.125252 0.907107 0.919406 0.125246 1.9043 0.125Z" fill={isDark ? '#333333' : '#f2f2f2'} stroke={isDark ? '#4C4C4C' : '#666666'} strokeWidth="0.25" />
         <path d="M12.9456 8.07652H13.8664C13.8927 8.07652 13.9541 8.06734 13.9804 8.06734C14.1559 8.03063 14.3049 7.8654 14.3049 7.63592C14.3049 7.41561 14.1559 7.25039 13.9804 7.20449C13.9541 7.19531 13.9015 7.19531 13.8664 7.19531H12.9456V8.07652Z" fill="url(#paint0_linear_1508_3821)" stroke="none" />
         <path d="M13.7612 1.99023C12.8842 1.99023 12.165 2.73376 12.165 3.66086V5.39574H14.419C14.4716 5.39574 14.533 5.39574 14.5768 5.40492C15.0855 5.43246 15.4626 5.70784 15.4626 6.18516C15.4626 6.56151 15.2083 6.88279 14.7347 6.94704V6.9654C15.2522 7.00212 15.6468 7.30503 15.6468 7.77317C15.6468 8.27803 15.2083 8.60849 14.6295 8.60849H12.1562V12.0048H14.4979C15.3749 12.0048 16.0941 11.2613 16.0941 10.3342V1.99023H13.7612Z" fill="url(#paint1_linear_1508_3821)" stroke="none" />
         <path d="M14.1909 6.29451C14.1909 6.07421 14.0418 5.92734 13.8664 5.8998C13.8489 5.8998 13.805 5.89062 13.7787 5.89062H12.9456V6.6984H13.7787C13.805 6.6984 13.8577 6.6984 13.8664 6.68922C14.0418 6.66168 14.1909 6.51482 14.1909 6.29451Z" fill="url(#paint2_linear_1508_3821)" stroke="none" />
@@ -865,7 +865,7 @@ const JcbIcon = ({ width = 20, height = 16 }) => {
 const MaestroIcon = ({ width = 20, height = 16 }) => {
     const isDark = useIsDark();
     return (<svg xmlns="http://www.w3.org/2000/svg" width="20" height="14" viewBox="0 0 20 14" fill="none">
-        <path d="M1.9043 0.125H18.0957C19.0806 0.125246 19.8747 0.907107 19.875 1.86621V12.1338C19.8747 13.0929 19.0806 13.8748 18.0957 13.875H1.9043C0.919406 13.8748 0.125251 13.0929 0.125 12.1338V1.86621C0.125252 0.907107 0.919406 0.125246 1.9043 0.125Z" fill={isDark ? '#333333' : '#f2f2f2'} stroke={isDark ? '#4C4C4C' : '#666666'} stroke-width="0.25" />
+        <path d="M1.9043 0.125H18.0957C19.0806 0.125246 19.8747 0.907107 19.875 1.86621V12.1338C19.8747 13.0929 19.0806 13.8748 18.0957 13.875H1.9043C0.919406 13.8748 0.125251 13.0929 0.125 12.1338V1.86621C0.125252 0.907107 0.919406 0.125246 1.9043 0.125Z" fill={isDark ? '#333333' : '#f2f2f2'} stroke={isDark ? '#4C4C4C' : '#666666'} strokeWidth="0.25" />
         <path d="M11.9531 10.6698H8.04736V3.33203H11.9531V10.6698Z" fill="#7375CF" stroke="none" />
         <path d="M8.29508 7.00065C8.29508 5.51214 8.96173 4.18622 9.99991 3.33176C9.24074 2.70693 8.28258 2.33398 7.2413 2.33398C4.77615 2.33398 2.77783 4.4233 2.77783 7.00065C2.77783 9.57801 4.77615 11.6673 7.2413 11.6673C8.28258 11.6673 9.24074 11.2944 9.99991 10.6695C8.96173 9.81509 8.29508 8.48916 8.29508 7.00065Z" fill="#EB001B" stroke="none" />
         <path d="M17.2223 7.00065C17.2223 9.57801 15.224 11.6673 12.7588 11.6673C11.7175 11.6673 10.7594 11.2944 9.99988 10.6695C11.0383 9.81509 11.705 8.48916 11.705 7.00065C11.705 5.51214 11.0383 4.18622 9.99988 3.33176C10.7594 2.70693 11.7175 2.33398 12.7588 2.33398C15.224 2.33398 17.2223 4.4233 17.2223 7.00065Z" fill="#00A2E5" stroke="none" />
@@ -875,7 +875,7 @@ const MaestroIcon = ({ width = 20, height = 16 }) => {
 const MastercardIcon = ({ width = 20, height = 16 }) => {
     const isDark = useIsDark();
     return (<svg xmlns="http://www.w3.org/2000/svg" width="20" height="14" viewBox="0 0 20 14" fill="none">
-        <path d="M1.9043 0.125H18.0957C19.0806 0.125246 19.8747 0.907107 19.875 1.86621V12.1338C19.8747 13.0929 19.0806 13.8748 18.0957 13.875H1.9043C0.919406 13.8748 0.125251 13.0929 0.125 12.1338V1.86621C0.125252 0.907107 0.919406 0.125246 1.9043 0.125Z" fill={isDark ? '#333333' : '#f2f2f2'} stroke={isDark ? '#4C4C4C' : '#666666'} stroke-width="0.25" />
+        <path d="M1.9043 0.125H18.0957C19.0806 0.125246 19.8747 0.907107 19.875 1.86621V12.1338C19.8747 13.0929 19.0806 13.8748 18.0957 13.875H1.9043C0.919406 13.8748 0.125251 13.0929 0.125 12.1338V1.86621C0.125252 0.907107 0.919406 0.125246 1.9043 0.125Z" fill={isDark ? '#333333' : '#f2f2f2'} stroke={isDark ? '#4C4C4C' : '#666666'} strokeWidth="0.25" />
         <path d="M11.9531 10.6698H8.04736V3.33203H11.9531V10.6698Z" fill="#FF5F00" stroke="none" />
         <path d="M8.29508 7.00065C8.29508 5.51214 8.96173 4.18622 9.99991 3.33176C9.24074 2.70693 8.28258 2.33398 7.2413 2.33398C4.77615 2.33398 2.77783 4.4233 2.77783 7.00065C2.77783 9.57801 4.77615 11.6673 7.2413 11.6673C8.28258 11.6673 9.24074 11.2944 9.99991 10.6695C8.96173 9.81509 8.29508 8.48916 8.29508 7.00065Z" fill="#EB001B" stroke="none" />
         <path d="M17.2223 7.00065C17.2223 9.57801 15.224 11.6673 12.7588 11.6673C11.7175 11.6673 10.7594 11.2944 9.99988 10.6695C11.0383 9.81509 11.705 8.48916 11.705 7.00065C11.705 5.51214 11.0383 4.18622 9.99988 3.33176C10.7594 2.70693 11.7175 2.33398 12.7588 2.33398C15.224 2.33398 17.2223 4.4233 17.2223 7.00065Z" fill="#F79E1B" stroke="none" />
@@ -885,7 +885,7 @@ const MastercardIcon = ({ width = 20, height = 16 }) => {
 const UnionPayIcon = ({ width = 20, height = 16 }) => {
     const isDark = useIsDark();
     return (<svg xmlns="http://www.w3.org/2000/svg" width="20" height="14" viewBox="0 0 20 14" fill="none">
-        <path d="M1.9043 0.125H18.0957C19.0806 0.125246 19.8747 0.907107 19.875 1.86621V12.1338C19.8747 13.0929 19.0806 13.8748 18.0957 13.875H1.9043C0.919406 13.8748 0.125251 13.0929 0.125 12.1338V1.86621C0.125252 0.907107 0.919406 0.125246 1.9043 0.125Z" fill={isDark ? '#333333' : '#f2f2f2'} stroke={isDark ? '#4C4C4C' : '#666666'} stroke-width="0.25" />
+        <path d="M1.9043 0.125H18.0957C19.0806 0.125246 19.8747 0.907107 19.875 1.86621V12.1338C19.8747 13.0929 19.0806 13.8748 18.0957 13.875H1.9043C0.919406 13.8748 0.125251 13.0929 0.125 12.1338V1.86621C0.125252 0.907107 0.919406 0.125246 1.9043 0.125Z" fill={isDark ? '#333333' : '#f2f2f2'} stroke={isDark ? '#4C4C4C' : '#666666'} strokeWidth="0.25" />
         <g clip-path="url(#clip0_1508_3829)">
             <path stroke="none" d="M5.66899 2.55078H9.21225C9.70686 2.55078 10.0145 2.95393 9.8991 3.45018L8.24946 10.5327C8.13304 11.0272 7.63783 11.4307 7.14288 11.4307H3.59997C3.10606 11.4307 2.79774 11.0272 2.91312 10.5327L4.56345 3.45018C4.67883 2.95393 5.17378 2.55078 5.66899 2.55078Z" fill="#E21836" />
             <path stroke="none" d="M8.91743 2.55078H12.9921C13.4866 2.55078 13.2636 2.95393 13.1473 3.45018L11.4979 10.5327C11.3822 11.0272 11.4183 11.4307 10.9227 11.4307H6.84806C6.35251 11.4307 6.04583 11.0272 6.16225 10.5327L7.81154 3.45018C7.92865 2.95393 8.42256 2.55078 8.91743 2.55078Z" fill="#00447C" />
@@ -1337,7 +1337,7 @@ export const PaymentInput = (props) => {
                 ) : isValidating ? (
                     <Loader size="small" />
                 ) : (
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" className="card-icon lucide lucide-credit-card-icon lucide-credit-card"><rect width="20" height="14" x="2" y="5" rx="2" /><line x1="2" x2="22" y1="10" y2="10" /></svg>
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="card-icon lucide lucide-credit-card-icon lucide-credit-card"><rect width="20" height="14" x="2" y="5" rx="2" /><line x1="2" x2="22" y1="10" y2="10" /></svg>
                 )}
             </span>
         );

@@ -2245,18 +2245,18 @@ export const Video = ({
                 ref={chaptersPanelElRef}
                 onClick={(e) => e.stopPropagation()}
                 onMouseEnter={() => {
+                    handleChaptersMouseEnter();
                     if (!hasHoverRef.current) return;
                     clearControlsTimeout();
                     setShowChaptersPanel(true);
                 }}
                 onMouseLeave={() => {
+                    handleChaptersMouseLeave();
                     if (!hasHoverRef.current) return;
                     setShowChaptersPanel(false);
                     if (isPlaying && !initialState) scheduleHideControls();
                 }}
                 onMouseMove={(e) => e.stopPropagation()}
-                onMouseEnter={handleChaptersMouseEnter}
-                onMouseLeave={handleChaptersMouseLeave}
                 onPointerDown={handleChaptersPointerDown}
                 onPointerMove={handleChaptersPointerMove}
                 onPointerUp={handleChaptersPointerUp}
@@ -2351,7 +2351,7 @@ export const Video = ({
                         <track
                             label="English captions"
                             kind="captions"
-                            srclang="en"
+                            srcLang="en"
                             src={captionSrc}
                             default
                         />

@@ -466,7 +466,7 @@ export const GroupItem = ({
         polygon.setAttribute("points", [p1, p2, p3].map(p => `${p.x - minX},${p.y - minY}`).join(" "));
         polygon.setAttribute("fill", "hsla(130, 100%, 50%, 0.25)");
         polygon.setAttribute("stroke", "hsla(130, 100%, 50%, 0.5)");
-        polygon.setAttribute("stroke-width", "1");
+        polygon.setAttribute("strokeWidth", "1");
         polygon.setAttribute("stroke-dasharray", "4 3");
         coneSvg.appendChild(polygon);
     };

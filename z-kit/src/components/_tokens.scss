@@ -3,24 +3,33 @@
 
 //primary color
 $primary-color: #0667F9;
+$info-color: #06d0f9;
+$danger-color: #F90606;
+$warning-color: #F98006;
+$success-color: #06F980;
 
 //grayscale color
 $gray-color: #808080;
 
 //status colors
-$warning-color: #F98006;
-$danger-color: #F90606;
-$success-color: #06F980;
-$info-color: #06d0f9;
-
+$red-color: #F90606;
+$orange-color: #F98006;
 $yellow-color: #F9D006;
 $lime-color: #57f906;
+$green-color: #06F980;
+$lightblue-color: #06d0f9;
+$blue-color: #0667F9;
 $purple-color: #a806f9;
 $pink-color: #f90680;
 
 $colors: (
+    'red': $red-color,
+    'orange': $orange-color,
     'yellow': $yellow-color,
     'lime': $lime-color,
+    'green': $green-color,
+    'lightblue': $lightblue-color,
+    'blue': $blue-color,
     'purple': $purple-color,
     'pink': $pink-color
 );
