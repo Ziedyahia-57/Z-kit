@@ -2,9 +2,8 @@
 
 // Uses the global CSS variables (--gray-*, --blue-*, ...). Fills its parent's width and height.
 
-$marker-headroom: 34px; // room above the plot for the hover value
 $bar-gap: 6px;
-$series-colors: blue, red, pink, orange, lightblue, green, lime, purple, yellow;
+$series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "purple", "yellow";
 
 .chart {
     // ---- light theme ----
@@ -25,7 +24,13 @@ $series-colors: blue, red, pink, orange, lightblue, green, lime, purple, yellow;
 
     // gap between stacked bar segments
     --chart-seg-gap: 4px;
+    --chart-y-w: 1.5rem;
+    --chart-group-gap: 2px;
     --chart-bar-gap: #{$bar-gap};
+
+    // hover marker sizing: one label row, and the gap between rows
+    --chart-marker-row: 14px;
+    --chart-marker-row-gap: 2px;
 
     // ---- dark theme ----
     body[data-dark="true"] & {
@@ -97,17 +102,34 @@ $series-colors: blue, red, pink, orange, lightblue, green, lime, purple, yellow;
         position: relative;
         flex: 1 1 auto;
         min-height: 0;
-        border-bottom: 1px solid var(--chart-grid);
+        border-bottom: 1px solid transparent;
+        transition: border-color 0.3s ease;
+
+        // room above the canvas for the hover marker (rows + gaps + 4px gap + 14px line + 6px padding),
+        // capped so a tiny chart never gives the whole plot to the marker
+        --chart-top: min(calc(var(--chart-marker-rows, 1) * var(--chart-marker-row) + (var(--chart-marker-rows, 1) - 1) * var(--chart-marker-row-gap) + 24px),
+                50%);
+    }
+
+    &--xaxis &__plot {
+        border-bottom-color: var(--chart-grid);
     }
 
     &__canvas {
         position: absolute;
-        inset: $marker-headroom 0 0 0;
+        top: var(--chart-top);
+        bottom: 0;
+        inset-inline: 0;
+        transition: inset-inline-start 0.3s ease;
         cursor: crosshair;
         touch-action: pan-y;
         user-select: none;
         -webkit-user-select: none;
         -webkit-tap-highlight-color: transparent;
+    }
+
+    &--yaxis &__canvas {
+        inset-inline-start: var(--chart-y-w);
     }
 
     // one dashed row per "nice" value, positioned from the bottom
@@ -136,12 +158,11 @@ $series-colors: blue, red, pink, orange, lightblue, green, lime, purple, yellow;
     }
 
     // bars: a column per data point, holding one segment per series
-        &__bars {
+    &__bars {
         position: absolute;
         inset: 0;
         display: flex;
         justify-content: space-between;
-        gap: var(--chart-bar-gap);   // was $bar-gap
     }
 
     &__col {
@@ -159,7 +180,7 @@ $series-colors: blue, red, pink, orange, lightblue, green, lime, purple, yellow;
         border-radius: 2px;
         background-color: var(--chart-bar-l0);
         transition: height 0.3s ease, bottom 0.3s ease, background-color 0.2s ease;
-        
+
         @for $i from 0 through 4 {
             &--l#{$i} {
                 background-color: var(--chart-bar-l#{$i});
@@ -230,9 +251,35 @@ $series-colors: blue, red, pink, orange, lightblue, green, lime, purple, yellow;
     }
 
     &__marker-label {
+        display: flex;
+        align-items: center;
+        min-height: var(--chart-marker-row);
         font-weight: 400;
+        font-size: 1rem;
         line-height: 1;
         white-space: nowrap;
+    }
+
+    &__marker-values {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: var(--chart-marker-row-gap);
+    }
+
+    &__marker-item {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+    }
+
+    // dot in the series' line color
+    &__marker-dot {
+        flex: 0 0 auto;
+        width: 0.25rem;
+        height: 0.25rem;
+        border-radius: 50%;
+        background-color: var(--chart-line);
     }
 
     &__marker-line {
@@ -243,12 +290,61 @@ $series-colors: blue, red, pink, orange, lightblue, green, lime, purple, yellow;
         border-radius: 1px;
     }
 
+    // ---------- y axis ----------
+    &__yaxis {
+        position: absolute;
+        top: var(--chart-top);
+        bottom: 0;
+        inset-inline-start: 0;
+        width: var(--chart-y-w);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.3s ease;
+
+        small {
+            position: absolute;
+            inset-inline-end: 0.5rem;
+            transform: translateY(50%); // centred on its grid row
+            color: var(--chart-muted);
+            line-height: 1;
+            white-space: nowrap;
+            transition: bottom 0.3s ease;
+        }
+    }
+
+    &__canvas::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        inset-inline-start: 0;
+        width: 1px;
+        background-color: var(--chart-grid);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.3s ease;
+    }
+
+    &--yaxis &__canvas::before {
+        opacity: 1;
+    }
+
+    &--yaxis &__yaxis {
+        opacity: 1;
+        background: var(--gray-25);
+
+        body[data-dark="true"] & {
+            background: var(--gray-950);
+        }
+    }
+
     // ---------- x axis ----------
     &__axis {
         position: relative;
         flex: 0 0 auto;
         height: 1.1rem;
         margin-top: 0.6rem;
+        transition: height 0.3s ease, margin-top 0.3s ease, margin-inline-start 0.3s ease, opacity 0.3s ease;
 
         small {
             position: absolute;
@@ -257,6 +353,18 @@ $series-colors: blue, red, pink, orange, lightblue, green, lime, purple, yellow;
             color: var(--chart-muted);
             white-space: nowrap;
         }
+
+        &--hidden {
+            height: 0;
+            margin-top: 0;
+            opacity: 0;
+            pointer-events: none;
+        }
+    }
+
+    // keep the labels aligned with the canvas when the y axis is shown
+    &--yaxis &__axis {
+        margin-inline-start: var(--chart-y-w);
     }
 
     // ---------- radial ----------
@@ -379,6 +487,12 @@ $series-colors: blue, red, pink, orange, lightblue, green, lime, purple, yellow;
         &__bar,
         &__arc,
         &__grid i,
+        &__canvas,
+        &__axis,
+        &__yaxis,
+        &__yaxis small,
+        &__plot,
+        &__canvas::before,
         &__marker,
         &__marker--visible,
         &__marker--follow {

@@ -19,6 +19,12 @@ const START_COLORS = ['gray', 'red', 'orange', 'yellow', 'lime', 'green', 'light
 
 const randomData = (count) => Array.from({ length: count }, () => Math.floor(Math.random() * 18) + 3);
 
+const randomValue = () => Math.floor(Math.random() * 18) + 3;
+
+// keep existing values, only fill in (or cut off) the difference
+const resizeData = (rows, points) =>
+    rows.map((row) => Array.from({ length: points }, (_, i) => row[i] ?? randomValue()));
+
 // Decorator that responds to a darkMode arg
 const withDarkModeControl = (Story, context) => {
     const { darkmode = false } = context.args;
@@ -122,33 +128,32 @@ export default meta;
 // The box is resizable.
 const MAX_SERIES = 6;
 
-const RandomChart = ({ chartType, points, stacked, series = 2, startColor, containerWidth, containerHeight, labels }) => {
-    const make = () =>
-        stacked ? Array.from({ length: MAX_SERIES }, () => randomData(points)) : randomData(points);
+const RandomChart = ({ chartType, points, stacked, series = 2, startColor, showXAxis, showYAxis, containerWidth, containerHeight, labels }) => {
+    const make = () => Array.from({ length: MAX_SERIES }, () => randomData(points));
 
     const [data, setData] = useState(make);
     const [auto, setAuto] = useState(false);
 
-    useEffect(() => setData(make()), [points, stacked]);
+    useEffect(() => setData((prev) => resizeData(prev, points)), [points]);
 
     useEffect(() => {
         if (!auto) return undefined;
         const id = setInterval(() => setData(make()), 1500);
         return () => clearInterval(id);
-    }, [auto, points, stacked]);
+    }, [auto, points]);
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, color: 'var(--gray-500)' }}>
             <div style={{ display: 'flex', gap: 8 }}>
-                <Button variant = "secondary" monochrome={true} onClick={() => setData(make())}>
+                <Button variant="secondary" monochrome={true} onClick={() => setData(make())}>
                     {labels.randomize}
                 </Button>
-                <Button variant = "secondary" monochrome={true} onClick={() => setAuto((a) => !a)}>
+                <Button variant="secondary" monochrome={true} onClick={() => setAuto((a) => !a)}>
                     {auto ? labels.stopAuto : labels.auto}
                 </Button>
             </div>
             <ResizableBox width={containerWidth} height={containerHeight}>
-                <Chart chartType={chartType} stacked={stacked} series={series} startColor={startColor} data={data} />
+                <Chart chartType={chartType} stacked={stacked} series={series} startColor={startColor} showXAxis={showXAxis} showYAxis={showYAxis} data={data} />
             </ResizableBox>
         </div>
     );
@@ -166,6 +171,8 @@ export const lineChart = {
             stacked={args.stacked}
             series={args.series}
             startColor={args.startColor}
+            showXAxis={args.showXAxis}
+            showYAxis={args.showYAxis}
             containerWidth={args.containerWidth}
             containerHeight={args.containerHeight}
             labels={{
@@ -176,10 +183,12 @@ export const lineChart = {
         />
     ),
     argTypes: {
-        points: { control: { type: 'range', min: 5, max: 60, step: 1 } },
+        points: { control: { type: 'number', min: 5, max: 60, step: 1 } },
         stacked: { control: 'boolean' },
-        series: { control: { type: 'range', min: 1, max: 6, step: 1 }, description: 'Number of series (stacked only)' },
+        series: { control: { type: 'range', min: 1, max: 6, step: 1 }, description: 'Number of series' },
         startColor: { control: 'select', options: START_COLORS, description: 'Color of the first series; the rest follow the color wheel' },
+        showXAxis: { control: 'boolean', table: { category: 'Display' } },
+        showYAxis: { control: 'boolean', table: { category: 'Display' } },
         data: { control: false },
     },
     args: {
@@ -188,6 +197,8 @@ export const lineChart = {
         stacked: true,
         series: 2,
         startColor: 'blue',
+        showXAxis: true,
+        showYAxis: false,
     },
 };
 
@@ -211,10 +222,12 @@ export const areaChart = {
         />
     ),
     argTypes: {
-        points: { control: { type: 'range', min: 5, max: 60, step: 1 } },
+        points: { control: { type: 'number', min: 5, max: 60, step: 1 } },
         stacked: { control: 'boolean' },
-        series: { control: { type: 'range', min: 1, max: 6, step: 1 }, description: 'Number of series (stacked only)' },
+        series: { control: { type: 'range', min: 1, max: 6, step: 1 }, description: 'Number of series' },
         startColor: { control: 'select', options: START_COLORS, description: 'Color of the first series; the rest follow the color wheel' },
+        showXAxis: { control: 'boolean', table: { category: 'Display' } },
+        showYAxis: { control: 'boolean', table: { category: 'Display' } },
         data: { control: false },
     },
     args: {
@@ -223,6 +236,8 @@ export const areaChart = {
         stacked: true,
         series: 2,
         startColor: 'blue',
+        showXAxis: true,
+        showYAxis: false,
     },
 };
 
@@ -246,10 +261,12 @@ export const barChart = {
         />
     ),
     argTypes: {
-        points: { control: { type: 'range', min: 5, max: 60, step: 1 } },
+        points: { control: { type: 'number', min: 5, max: 60, step: 1 } },
         stacked: { control: 'boolean' },
         series: { control: { type: 'range', min: 1, max: 6, step: 1 }, description: 'Number of series (stacked only)' },
         startColor: { control: 'select', options: START_COLORS, description: 'Color of the first series; the rest follow the color wheel' },
+        showXAxis: { control: 'boolean', table: { category: 'Display' } },
+        showYAxis: { control: 'boolean', table: { category: 'Display' } },
         data: { control: false },
     },
     args: {
@@ -258,17 +275,21 @@ export const barChart = {
         stacked: true,
         series: 2,
         startColor: 'blue',
+        showXAxis: true,
+        showYAxis: false,
     },
 };
 
 // Radial chart
 
-const RadialDemo = ({ stacked, value, max, data, centerLabel, startColor, containerWidth, containerHeight }) => {
-    const [random, setRandom] = useState(null); // null = show the values from the controls
+const RadialDemo = ({ stacked, value, max, data, centerLabel, startColor, containerWidth, containerHeight, labels }) => {
+    const [random, setRandom] = useState(null);
+    const [auto, setAuto] = useState(false);
 
-    // controls changed: go back to what the controls say
+    // Controls changed: go back to the values from the controls
     useEffect(() => setRandom(null), [stacked, value, max, data]);
 
+    // Generate random values using the existing logic
     const randomize = () =>
         setRandom(
             stacked
@@ -276,13 +297,33 @@ const RadialDemo = ({ stacked, value, max, data, centerLabel, startColor, contai
                 : Math.floor(Math.random() * (max + 1))
         );
 
+    // Automatically randomize every 1.5 seconds
+    useEffect(() => {
+        if (!auto) return undefined;
+
+        const id = setInterval(randomize, 1500);
+        return () => clearInterval(id);
+    }, [auto, stacked, data, max]);
+
     const shown = stacked ? (random ?? data) : [random ?? value];
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, color: 'var(--gray-500)' }}>
             <div style={{ display: 'flex', gap: 8 }}>
-                <Button variant="secondary" monochrome={true} onClick={randomize}>
-                    Randomize
+                <Button
+                    variant="secondary"
+                    monochrome={true}
+                    onClick={randomize}
+                >
+                    {labels.randomize}
+                </Button>
+
+                <Button
+                    variant="secondary"
+                    monochrome={true}
+                    onClick={() => setAuto((a) => !a)}
+                >
+                    {auto ? labels.stopAuto : labels.auto}
                 </Button>
             </div>
             <ResizableBox width={containerWidth} height={containerHeight}>
@@ -313,6 +354,11 @@ export const radialChart = {
             startColor={args.startColor}
             containerWidth={args.containerWidth}
             containerHeight={args.containerHeight}
+            labels={{
+                randomize: 'Randomize',
+                auto: 'Auto-refresh',
+                stopAuto: 'Stop auto-refresh',
+            }}
         />
     ),
     argTypes: {
@@ -374,10 +420,12 @@ export const lineChartRTL = {
         />
     ),
     argTypes: {
-        points: { control: { type: 'range', min: 5, max: 60, step: 1 } },
+        points: { control: { type: 'number', min: 5, max: 60, step: 1 } },
         stacked: { control: 'boolean' },
-        series: { control: { type: 'range', min: 1, max: 6, step: 1 }, description: 'Number of series (stacked only)' },
+        series: { control: { type: 'range', min: 1, max: 6, step: 1 }, description: 'Number of series' },
         startColor: { control: 'select', options: START_COLORS, description: 'Color of the first series; the rest follow the color wheel' },
+        showXAxis: { control: 'boolean', table: { category: 'Display' } },
+        showYAxis: { control: 'boolean', table: { category: 'Display' } },
         data: { control: false },
     },
     args: {
@@ -386,6 +434,8 @@ export const lineChartRTL = {
         stacked: true,
         series: 2,
         startColor: 'blue',
+        showXAxis: true,
+        showYAxis: false,
         rtl: true,
     },
 };
@@ -410,10 +460,12 @@ export const areaChartRTL = {
         />
     ),
     argTypes: {
-        points: { control: { type: 'range', min: 5, max: 60, step: 1 } },
+        points: { control: { type: 'number', min: 5, max: 60, step: 1 } },
         stacked: { control: 'boolean' },
-        series: { control: { type: 'range', min: 1, max: 6, step: 1 }, description: 'Number of series (stacked only)' },
+        series: { control: { type: 'range', min: 1, max: 6, step: 1 }, description: 'Number of series' },
         startColor: { control: 'select', options: START_COLORS, description: 'Color of the first series; the rest follow the color wheel' },
+        showXAxis: { control: 'boolean', table: { category: 'Display' } },
+        showYAxis: { control: 'boolean', table: { category: 'Display' } },
         data: { control: false },
     },
     args: {
@@ -422,6 +474,8 @@ export const areaChartRTL = {
         stacked: true,
         series: 2,
         startColor: 'blue',
+        showXAxis: true,
+        showYAxis: false,
         rtl: true,
     },
 };
@@ -446,10 +500,12 @@ export const barChartRTL = {
         />
     ),
     argTypes: {
-        points: { control: { type: 'range', min: 5, max: 60, step: 1 } },
+        points: { control: { type: 'number', min: 5, max: 60, step: 1 } },
         stacked: { control: 'boolean' },
         series: { control: { type: 'range', min: 1, max: 6, step: 1 }, description: 'Number of series (stacked only)' },
         startColor: { control: 'select', options: START_COLORS, description: 'Color of the first series; the rest follow the color wheel' },
+        showXAxis: { control: 'boolean', table: { category: 'Display' } },
+        showYAxis: { control: 'boolean', table: { category: 'Display' } },
         data: { control: false },
     },
     args: {
@@ -458,6 +514,8 @@ export const barChartRTL = {
         stacked: true,
         series: 2,
         startColor: 'blue',
+        showXAxis: true,
+        showYAxis: false,
         rtl: true,
     },
 };

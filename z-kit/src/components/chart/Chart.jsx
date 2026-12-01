@@ -6,7 +6,7 @@ import './Chart.scss';
 // Smooth curve through points (Catmull-Rom -> cubic bezier)
 const buildSmoothPath = (points) => {
     if (points.length < 2) return '';
-    const t = 0.18;
+    const t = 0.18; // tension: 0 = straight lines, 1 = high curvature
     let d = `M ${points[0].x} ${points[0].y}`;
     for (let i = 0; i < points.length - 1; i++) {
         const p0 = points[i - 1] || points[i];
@@ -20,11 +20,11 @@ const buildSmoothPath = (points) => {
 
 // Picks a "nice" step (1, 2, 2.5, 5 x 10^n) so grid rows land on round values
 const niceStep = (rawStep) => {
-    const exp = Math.floor(Math.log10(rawStep));
-    const base = 10 ** exp;
-    const f = rawStep / base;
-    const nice = f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10;
-    return nice * base;
+    const exp = Math.floor(Math.log10(rawStep)); // exponent of 10^n
+    const base = 10 ** exp; // 1, 10, 100, ...
+    const f = rawStep / base; // fraction of the base
+    const nice = f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10; // 1, 2, 2.5, 5, 10
+    return nice * base; // scale back up to the original magnitude
 };
 
 // Grid rows + the top of the scale, derived from the data
@@ -50,8 +50,8 @@ const EMPTY = [];
 const NO_POINTS = [];
 
 // class name that picks the color of series `k`
-const seriesColorClass = (k, startColor, stacked) => {
-    const start = startColor ?? (stacked ? 'blue' : undefined);
+const seriesColorClass = (k, startColor, multi) => {
+    const start = startColor ?? (multi ? 'blue' : undefined);
     if (!start) return '';
     let name;
     if (start === 'gray') {
@@ -153,7 +153,7 @@ const polar = (r, deg) => {
 };
 
 // Ring sector with rounded corners: the path is inset by CORNER and then
-// stroked with a round line-join (stroke-width = 2 * CORNER) in the fill color.
+// stroked with a round line-join (strokeWidth = 2 * CORNER) in the fill color.
 const sectorPath = (a0, a1, capStart, capEnd) => {
     const ro = RING_OUT - CORNER;
     const ri = RING_IN + CORNER;
@@ -173,6 +173,55 @@ const sectorPath = (a0, a1, capStart, capEnd) => {
     const largeO = oa1 - oa0 > 180 ? 1 : 0;
     const largeI = ia1 - ia0 > 180 ? 1 : 0;
     return `M ${x1} ${y1} A ${ro} ${ro} 0 ${largeO} 1 ${x2} ${y2} L ${x3} ${y3} A ${ri} ${ri} 0 ${largeI} 0 ${x4} ${y4} Z`;
+};
+
+// Pie slice from the arc's centre out to the outer edge: the invisible hit area ("safety cone")
+const wedgePath = (a0, a1) => {
+    const [x1, y1] = polar(RING_OUT, a0);
+    const [x2, y2] = polar(RING_OUT, a1);
+    return `M 0 0 L ${x1} ${y1} A ${RING_OUT} ${RING_OUT} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x2} ${y2} Z`;
+};
+
+// Animates an array of numbers. Arrays of different length are padded with 0,
+// so segments that appear grow from nothing and removed ones shrink away.
+// Depends on the values, not the array identity, so a parent re-rendering
+// with an equal array doesn't restart the animation.
+const useTweenedNumbers = (target, duration = 400) => {
+    const [current, setCurrent] = useState(target);
+    const currentRef = useRef(target);
+    const targetRef = useRef(target);
+    targetRef.current = target;
+    const key = target.join(',');
+
+    useEffect(() => {
+        const to = targetRef.current;
+        const len = Math.max(currentRef.current.length, to.length);
+        const pad = (arr) => Array.from({ length: len }, (_, i) => arr[i] ?? 0);
+        const from = pad(currentRef.current);
+        const end = pad(to);
+        const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+        if (reduced || from.every((v, i) => v === end[i])) {
+            currentRef.current = to;
+            setCurrent((prev) => (prev.join(',') === to.join(',') ? prev : to));
+            return undefined;
+        }
+
+        let raf;
+        const start = performance.now();
+        const tick = (now) => {
+            const t = Math.min((now - start) / duration, 1);
+            const e = 1 - (1 - t) ** 3; // ease-out cubic
+            const next = t < 1 ? from.map((v, i) => v + (end[i] - v) * e) : to;
+            currentRef.current = next;
+            setCurrent(next);
+            if (t < 1) raf = requestAnimationFrame(tick);
+        };
+        raf = requestAnimationFrame(tick);
+        return () => cancelAnimationFrame(raf);
+    }, [key, duration]);
+
+    return current;
 };
 
 const RadialChart = ({
@@ -199,31 +248,33 @@ const RadialChart = ({
     const scale = Math.max(max ?? total, total) || 1;
     const sweep = RADIAL_END - RADIAL_START;
 
+    // scale first, then the segment values
+    const animated = useTweenedNumbers([scale, ...values]);
+
     const { segments, track } = useMemo(() => {
+        const drawScale = animated[0] || 1;
+        const drawValues = animated.slice(1);
         let acc = 0;
         const out = [];
-        values.forEach((v, k) => {
-            if (v <= 0) return;
+        drawValues.forEach((v, k) => {
+            if (v <= 0.0001) return;
             const capStart = acc === 0;
-            const a0 = RADIAL_START + (acc / scale) * sweep;
+            const a0 = RADIAL_START + (acc / drawScale) * sweep;
             acc += v;
-            const capEnd = acc >= scale - 1e-9;
-            const a1 = RADIAL_START + (acc / scale) * sweep;
-            out.push({ k, d: sectorPath(a0, a1, capStart, capEnd) });
+            const capEnd = acc >= drawScale - 1e-9;
+            const a1 = RADIAL_START + (acc / drawScale) * sweep;
+            out.push({ k, d: sectorPath(a0, a1, capStart, capEnd), a0, a1 });
         });
         // the unfilled remainder of the arc
-        const rest = acc < scale - 1e-9
-            ? sectorPath(RADIAL_START + (acc / scale) * sweep, RADIAL_END, acc === 0, true)
+        const rest = acc < drawScale - 1e-9
+            ? sectorPath(RADIAL_START + (acc / drawScale) * sweep, RADIAL_END, acc === 0, true)
             : null;
         return { segments: out, track: rest };
-    }, [values, scale, sweep]);
-
-    // invisible full ring so the gaps between segments don't count as "leaving"
-    const hitPath = useMemo(() => sectorPath(RADIAL_START, RADIAL_END, true, true), []);
+    }, [animated, sweep]);
 
     const seriesColor = (k) => seriesColorClass(k, startColor, stacked);
     const isHovering = stacked && hovered !== null && values[hovered] > 0;
-    const level = (k) => (isHovering ? Math.min(Math.abs(k - hovered), MAX_BAR_LEVEL) : IDLE_BAR_LEVEL);
+    const level = (k) => (isHovering ? (k === hovered ? 0 : MAX_BAR_LEVEL) : IDLE_BAR_LEVEL);
     const center = isHovering ? values[hovered] : total;
 
     const show = (k) => (e) => {
@@ -267,7 +318,16 @@ const RadialChart = ({
                             />
                         )}
                         <g onPointerLeave={stacked ? leave : undefined}>
-                            {stacked && hitPath && <path d={hitPath} fill="transparent" />}
+                            {stacked &&
+                                segments.map(({ k, a0, a1 }) => (
+                                    <path
+                                        key={`cone-${k}`}
+                                        d={wedgePath(a0, a1)}
+                                        fill="transparent"
+                                        onPointerEnter={show(k)}
+                                        onPointerDown={show(k)}
+                                    />
+                                ))}
                             {segments.map(({ k, d }) =>
                                 d && (
                                     <path
@@ -306,6 +366,9 @@ const CartesianChart = ({
     series, // how many series to show (defaults to all of `data`)
     startColor,
     formatValue = (v) => String(v), // formats the hover value: (value, seriesIndex)
+    formatYAxis = formatValue, // formats the y-axis labels (defaults to formatValue)
+    showXAxis = true,
+    showYAxis = false,
     className = '',
 }) => {
     const gradientId = useId();
@@ -329,29 +392,54 @@ const CartesianChart = ({
     }, []);
 
     /* ----- series: always a list of equally long rows ----- */
-
     const rows = useMemo(() => {
         const nested = Array.isArray(data[0]);
-        let list = stacked ? (nested ? data : [data]) : [nested ? data[0] : data];
-        if (stacked && series != null) list = list.slice(0, Math.max(1, series));
+        let list = nested ? data : [data];
+        if (series != null) list = list.slice(0, Math.max(1, series));
         const length = Math.max(0, ...list.map((s) => s.length));
         return list.map((s) => Array.from({ length }, (_, i) => s[i] ?? 0));
-    }, [data, stacked, series]);
+    }, [data, series]);
 
     const count = rows[0]?.length ?? 0;
+    const seriesCount = rows.length;
 
-    // running totals: tops[k][i] is where series k ends at point i
+    // bars: per-column width weight (1 = normal). New columns grow from 0, removed ones shrink to 0.
+    const weights = useTweenedNumbers(isBar ? Array.from({ length: count }, () => 1) : EMPTY, 300);
+    const colCount = isBar ? Math.max(count, weights.length) : count;
+    const colW = Array.from({ length: colCount }, (_, i) => weights[i] ?? 0);
+
+    // removed columns keep their last values while they shrink away
+    const heldRef = useRef(rows);
+    const barRows = rows.map((row, k) =>
+        Array.from({ length: colCount }, (_, i) => (i < count ? row[i] : heldRef.current[k]?.[i] ?? 0))
+    );
+    heldRef.current = barRows;
+
+    // where each series ends at point i: running totals when stacked, its own value when layered
     const tops = useMemo(() => {
+        if (!stacked) return rows;
         const running = new Array(count).fill(0);
         return rows.map((row) => row.map((v, i) => (running[i] += v)));
-    }, [rows, count]);
+    }, [rows, count, stacked]);
 
-    const totals = tops[tops.length - 1] ?? EMPTY;
-    const { niceMax, ticks } = useMemo(() => buildScale(totals), [totals]);
+    // tallest point at each index; drives the scale (and the stacked bar total)
+    const peaks = useMemo(
+        () => Array.from({ length: count }, (_, i) => Math.max(0, ...tops.map((t) => t[i]))),
+        [tops, count]
+    );
+    //const totals = tops[tops.length - 1] ?? EMPTY;
+    const { niceMax, ticks } = useMemo(() => buildScale(peaks), [peaks]);
 
     const isHovering = hovered !== null && hovered < count;
 
-    const seriesColor = (k) => seriesColorClass(k, startColor, stacked);
+    const seriesColor = (k) => seriesColorClass(k, startColor, seriesCount > 1);
+
+    const GROUP_GAP = 'var(--chart-group-gap)';
+    const grouped = isBar && !stacked && seriesCount > 1; // bars side by side
+    const multiBar = isBar && seriesCount > 1; // stacked or side-by-side bars with several series
+    const markerRows = isBar && !multiBar ? 1 : Math.max(1, seriesCount);
+    const slotOf = (k) => (rtl ? seriesCount - 1 - k : k); // visual position inside a column
+    const subWidth = `((100% - ${seriesCount - 1} * ${GROUP_GAP}) / ${seriesCount})`; // one bar, relative to its column
 
     /* ----- pointer handling: find the bar / point nearest the pointer ----- */
 
@@ -411,15 +499,22 @@ const CartesianChart = ({
         [isBar, count, rtl]
     );
 
-    // CSS `left` of a bar / point centre. Bars account for the flex gap between columns.
-    const leftAt = useCallback(
-        (i) => {
-            if (!isBar) return `${xAt(i)}%`;
-            const v = rtl ? count - 1 - i : i; // visual slot
-            return `calc((100% - ${count - 1} * var(--chart-bar-gap)) / ${count} * ${v + 0.5} + ${v} * var(--chart-bar-gap))`;
-        },
-        [isBar, count, rtl, xAt]
-    );
+    // CSS `left` of a bar / point centre. Bars follow the (animated) column weights.
+    const leftAt = (i) => {
+        if (!isBar) return `${xAt(i)}%`;
+        const total = colW.reduce((a, b) => a + b, 0);
+        if (total <= 0) return '50%';
+        let cum = 0;
+        let margin = 0;
+        for (let j = 0; j < i; j++) {
+            cum += colW[j];
+            if (j > 0) margin += colW[j];
+        }
+        if (i > 0) margin += colW[i] ?? 0;
+        const center = cum + (colW[i] ?? 0) / 2;
+        const pos = `((100% - ${total - colW[0]} * var(--chart-bar-gap)) / ${total} * ${center} + ${margin} * var(--chart-bar-gap))`;
+        return rtl ? `calc(100% - ${pos})` : `calc${pos}`;
+    };
 
     // one array of points per series, at the top edge of that series
     const points = useMemo(
@@ -465,33 +560,86 @@ const CartesianChart = ({
         };
     }, [isHovering]);
 
-    // bars: one marker above the stack (the total)
-    // area / line: one marker per series, on that series' own line
+    const stackedBars = isBar && stacked;
+
+    // stacked bars: one marker above the stack (the total)
+    // grouped bars / area / line: one marker per series
+    // grouped / single bars: one marker above each bar
     const markers =
-        markerIndex >= count
+        !isBar || multiBar || markerIndex >= count
             ? []
-            : (isBar ? [shown.length - 1] : shown.map((_, k) => k))
-                .map((k) => {
+            : shown
+                .map((_, k) => {
                     const p = shown[k]?.[markerIndex];
                     if (!p) return null;
-                    return { k, p, value: isBar ? totals[markerIndex] : rows[k][markerIndex] };
+                    return { k, p, value: rows[k][markerIndex] };
                 })
                 .filter(Boolean);
+
+    // line / area / stacked bars: a single marker above the highest point at this index, listing every series
+    const curveMarker = (() => {
+        if (markerIndex >= count || (isBar && !multiBar)) return null;
+        const pts = shown.map((s) => s[markerIndex]).filter(Boolean);
+        if (!pts.length) return null;
+        return {
+            left: isBar ? leftAt(markerIndex) : `${pts[0].x}%`, // bars: account for the gap between columns
+            y: Math.min(...pts.map((p) => p.y)), // smallest y = highest on screen (the top of the stack)
+            items: rows.map((row, k) => ({ k, value: row[markerIndex] })),
+        };
+    })();
+
+    const markerClass = [
+        'chart__marker',
+        isHovering && active ? 'chart__marker--visible' : '',
+        animating ? 'chart__marker--follow' : '',
+    ].join(' ').trim();
+
+    // centre of a marker; grouped bars offset it to the middle of their own bar
+    const markerLeft = (k, p) => (isBar ? leftAt(markerIndex) : `${p.x}%`);
 
     /* ----- renderers ----- */
 
     const renderBars = () => (
         <div className="chart__bars">
-            {Array.from({ length: count }, (_, i) => {
+            {Array.from({ length: colCount }, (_, i) => {
+                const w = colW[i];
                 const level = isHovering ? Math.min(Math.abs(i - hovered), MAX_BAR_LEVEL) : IDLE_BAR_LEVEL;
                 const dir = rtl ? -1 : 1;
                 const push = !isHovering || i === hovered ? 0 : (i < hovered ? -BAR_PUSH : BAR_PUSH) * dir;
+                let below = 0; // stacked: height already used by the segments underneath
 
                 return (
-                    <span key={i} className="chart__col" style={{ transform: `translateX(${push}px)` }}>
-                        {rows.map((row, k) => {
-                            const bottom = ((tops[k][i] - row[i]) / niceMax) * 100;
-                            const height = (row[i] / niceMax) * 100;
+                    <span
+                        key={i}
+                        className="chart__col"
+                        style={{
+                            flex: `${w} 1 0`,
+                            // the gap before a column shrinks with its weight
+                            marginInlineStart: i === 0 ? 0 : `calc(${w} * var(--chart-bar-gap))`,
+                            transform: `translateX(${push}px)`,
+                        }}
+                    >
+                        {rows.map((_, k) => {
+                            const height = ((barRows[k][i] * w) / niceMax) * 100;
+
+                            if (grouped) {
+                                return (
+                                    <span
+                                        key={k}
+                                        className={`chart__bar chart__bar--l${level} ${seriesColor(k)}`.trim()}
+                                        style={{
+                                            bottom: 0,
+                                            height: `${height}%`,
+                                            right: 'auto',
+                                            width: `calc${subWidth}`,
+                                            left: `calc(${slotOf(k)} * (${subWidth} + ${GROUP_GAP}))`,
+                                        }}
+                                    />
+                                );
+                            }
+
+                            const bottom = stacked ? below : 0;
+                            below += height;
                             // the gap between segments is taken from the upper segment
                             const gap = k > 0 ? 'var(--chart-seg-gap)' : '0px';
                             return (
@@ -541,8 +689,11 @@ const CartesianChart = ({
     );
 
     return (
-        <div ref={rootRef} className={`chart chart--${chartType} ${className}`.trim()}>
-            <div className="chart__plot">
+        <div
+            ref={rootRef}
+            className={`chart chart--${chartType} ${showXAxis ? 'chart--xaxis' : ''} ${showYAxis ? 'chart--yaxis' : ''} ${className}`.trim()}
+        >
+            <div className="chart__plot" style={{ '--chart-marker-rows': markerRows }}>
                 <div
                     ref={canvasRef}
                     className="chart__canvas"
@@ -562,30 +713,50 @@ const CartesianChart = ({
                     {markers.map(({ k, p, value }) => (
                         <div
                             key={k}
-                            className={[
-                                'chart__marker',
-                                isHovering && active ? 'chart__marker--visible' : '',
-                                animating ? 'chart__marker--follow' : '',
-                            ].join(' ').trim()}
-                            style={{ left: isBar ? leftAt(markerIndex) : `${p.x}%`, bottom: `${100 - p.y}%` }}
+                            className={markerClass}
+                            style={{ left: markerLeft(k, p), bottom: `${100 - p.y}%` }}
                             aria-hidden="true"
                         >
-                            <small className="chart__marker-label">{formatValue(value, isBar ? undefined : k)}</small>
+                            <small className="chart__marker-label">{formatValue(value, k)}</small>
                             <i className="chart__marker-line" />
                         </div>
+                    ))}
+
+                    {curveMarker && (
+                        <div
+                            className={markerClass}
+                            style={{ left: curveMarker.left, bottom: `${100 - curveMarker.y}%` }}
+                            aria-hidden="true"
+                        >
+                            <div className="chart__marker-values">
+                                {curveMarker.items.map(({ k, value }) => (
+                                    <small key={k} className={`chart__marker-label chart__marker-item ${seriesColor(k)}`.trim()}>
+                                        <i className="chart__marker-dot" />
+                                        {formatValue(value, k)}
+                                    </small>
+                                ))}
+                            </div>
+                            <i className="chart__marker-line" />
+                        </div>
+                    )}
+                </div>
+                <div className="chart__yaxis" aria-hidden="true">
+                    {ticks.map((t) => (
+                        <small key={t} style={{ bottom: `${(t / niceMax) * 100}%` }}>
+                            {formatYAxis(t)}
+                        </small>
                     ))}
                 </div>
             </div>
 
-            {count > 0 && (
-                <div className="chart__axis">
-                    {axisLabels.map(({ label, i }) => (
-                        <small key={i} style={{ left: leftAt(i) }}>
-                            {label}
-                        </small>
-                    ))}
-                </div>
-            )}
+
+            <div className={`chart__axis${showXAxis && count > 0 ? '' : ' chart__axis--hidden'}`}>
+                {axisLabels.map(({ label, i }) => (
+                    <small key={i} style={{ left: leftAt(i) }}>
+                        {label}
+                    </small>
+                ))}
+            </div>
         </div>
     );
 };
