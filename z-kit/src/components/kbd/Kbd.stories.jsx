@@ -55,7 +55,7 @@ const meta = {
         },
         mode: {
             control: { type: "select" },
-            options: ['text', 'icons'],
+            options: ['text', 'icon'],
             name: "Mode",
             description: "Display mode for keyboard shortcuts",
         },
@@ -93,7 +93,7 @@ export default meta;
 export const AllVariants = {
     args: {
         darkmode: false,
-        mode: 'icons',
+        mode: 'icon',
         singleShortcut: 'shift + s',
         group1Shortcut1: 'ctrl',
         group1Shortcut2: 'c',
@@ -140,7 +140,7 @@ export const AllVariantsRTL = {
     name: "All Variants (rtl)",
     args: {
         darkmode: false,
-        mode: 'icons',
+        mode: 'icon',
         singleShortcut: 'shift + s',
         group1Shortcut1: 'ctrl',
         group1Shortcut2: 'c',

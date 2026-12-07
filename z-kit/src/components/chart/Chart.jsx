@@ -729,7 +729,7 @@ const CartesianChart = ({
                             aria-hidden="true"
                         >
                             <div className="chart__marker-values">
-                                {curveMarker.items.map(({ k, value }) => (
+                                {curveMarker.items.reverse().map(({ k, value }) => (
                                     <small key={k} className={`chart__marker-label chart__marker-item ${seriesColor(k)}`.trim()}>
                                         <i className="chart__marker-dot" />
                                         {formatValue(value, k)}
@@ -763,7 +763,6 @@ const CartesianChart = ({
 
 /* ---------- entry point ---------- */
 
-const Chart = (props) =>
+export const Chart = (props) =>
     props.chartType === 'radial' ? <RadialChart {...props} /> : <CartesianChart {...props} />;
 
-export default Chart;

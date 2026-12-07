@@ -33,7 +33,7 @@ const getItemText = (item) =>
         .trim()
         .toLowerCase();
 
-export const Dropdown = ({ children, search, maxHeight, contextMenu, adjustmentOffset = 18, forcedWidth, onWidthChange }) => {
+export const Dropdown = ({ children, search, searchPlaceholder="Search...", maxHeight, contextMenu, adjustmentOffset = 18, forcedWidth, onWidthChange }) => {
     const [query, setQuery] = useState("");
     const [isHovered, setIsHovered] = useState(false);
     const [height, setHeight] = useState("auto");
@@ -139,7 +139,7 @@ export const Dropdown = ({ children, search, maxHeight, contextMenu, adjustmentO
                 onMouseLeave={() => setIsHovered(false)}
             >
                 <div ref={innerRef} className="dropdown-inner">
-                    {search && <Search enableFavicon={false} onChange={handleSearchChange} />}
+                    {search && <Search enableFavicon={false} placeholder={searchPlaceholder} onChange={handleSearchChange} />}
                     {visibleChildren.map((child, index) => {
                         const isLastGroup = index === visibleChildren.length - 1;
                         return (

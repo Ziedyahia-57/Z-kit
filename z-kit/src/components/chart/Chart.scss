@@ -227,6 +227,7 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
         padding-bottom: 6px;
         transform: translateX(-50%);
         pointer-events: none;
+        z-index: 1;
 
         // hidden state: no position transition, so it never glides in from the old spot
         opacity: 0;
@@ -276,8 +277,8 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
     // dot in the series' line color
     &__marker-dot {
         flex: 0 0 auto;
-        width: 0.25rem;
-        height: 0.25rem;
+        width: 0.35rem;
+        height: 0.35rem;
         border-radius: 50%;
         background-color: var(--chart-line);
     }

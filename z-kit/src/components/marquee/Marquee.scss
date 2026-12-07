@@ -10,7 +10,8 @@
         margin-bottom: 2.5rem;
         transition: color 0.3s ease;
 
-        h5 {
+        // class instead of `h5` so the heading level can change without losing the styles
+        .marquee-title__heading {
             letter-spacing: 0.12em;
             font-weight: 400;
             text-transform: uppercase;
@@ -22,8 +23,6 @@
     }
 
     .marquee-brands {
-        // noticeably larger, still responsive
-        // --logo-size: clamp(24px, 6vw, 32px);
         --logo-size: 1.5rem;
         --gap: clamp(20px, 5vw, 80px);
 
@@ -32,12 +31,14 @@
         -webkit-mask-image: linear-gradient(to right, transparent, black 8%, black 92%, transparent);
         mask-image: linear-gradient(to right, transparent, black 8%, black 92%, transparent);
 
-        &:hover .marquee-track {
+        // hover, keyboard focus inside the marquee, or the `paused` prop
+        &:hover .marquee-track,
+        &:focus-within .marquee-track,
+        &[data-paused='true'] .marquee-track {
             animation-play-state: paused;
         }
 
         @media (max-width: 480px) {
-            // --logo-size: clamp(24px, 8vw, 40px);
             --logo-size: 1.5rem;
             --gap: clamp(1.5rem, 6vw, 2.5rem);
         }
@@ -80,31 +81,39 @@
 
         svg,
         img {
+            // Fixed box (2:1) so the layout never changes when an image finishes loading.
+            // Late-arriving widths were what made the track re-measure and stutter.
+            // Override per brand with --logo-width.
+            --blur: blur(0);
+            --invert: invert(0);
+
             object-fit: contain;
-            // width: var(--logo-size);
-            width: fit-content;
-            max-width: 3rem;
+            width: var(--logo-width, 3rem);
             height: var(--logo-size);
             display: block;
             flex-shrink: 0;
             color: var(--gray-900);
-            transition: color 0.3s ease;
-
+            filter: var(--blur) var(--invert);
+            transition:
+                color 0.3s ease,
+                filter 0.6s ease,
+                opacity 0.6s ease;
         }
 
-        .monochrome {
-            transition: filter 0.3s ease;
+        // blur into view once loaded (`data-loaded` is set by MarqueeBrand)
+        img:not([data-loaded]) {
+            --blur: blur(12px);
+            opacity: 0;
         }
 
         body[data-dark='true'] & {
-
             svg,
             img {
                 color: var(--gray-100);
             }
 
             .monochrome {
-                filter: invert(1);
+                --invert: invert(1);
             }
         }
 
@@ -127,16 +136,31 @@
 
             img,
             svg {
-                object-fit: contain;
-                width: auto;
-                max-width: 8rem;
+                width: var(--logo-width, 8rem);
                 height: 4rem;
-
-                @media (max-width: 480px) {
-                    max-width: 8rem;
-                    height: 4rem;
-                }
             }
+        }
+    }
+
+    .marquee-toggle {
+        display: block;
+        margin: 1.5rem auto 0;
+        padding: 0.4rem 0.9rem;
+        font: inherit;
+        font-size: 0.875rem;
+        color: var(--gray-900);
+        background: transparent;
+        border: 1px solid currentColor;
+        border-radius: 999px;
+        cursor: pointer;
+
+        body[data-dark='true'] & {
+            color: var(--gray-100);
+        }
+
+        &:focus-visible {
+            outline: 2px solid currentColor;
+            outline-offset: 3px;
         }
     }
 }
@@ -175,10 +199,14 @@
     .marquee-track {
         animation: none !important;
     }
+
+    .marquee .marquee-brand {
+        svg,
+        img {
+            transition: none;
+        }
+    }
 }
 
-//img (no text): 8rem x 4rem (2:1)           4rem x 2rem (2:1)
-//img (with text): 3rem x 1.5rem (2:1)       3rem x 1.5rem (2:1) !!!
-
-//svg (no text): 8rem x 4rem (2:1)           4rem x 2rem (2:1)
-//svg (with text): 3rem x 1.5rem (2:1)       3rem x 1.5rem (2:1) !!!
+//img/svg (no text):   8rem x 4rem (2:1)    (override with --logo-width)
+//img/svg (with text): 3rem x 1.5rem (2:1)

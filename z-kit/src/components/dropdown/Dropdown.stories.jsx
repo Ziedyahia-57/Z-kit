@@ -296,7 +296,7 @@ export const contextMenuRTL = {
         rtl: true,
     },
     render: (args) => (
-        <Dropdown search={true} contextMenu={true}>
+        <Dropdown search={true} searchPlaceholder="بحث..." contextMenu={true}>
             <DropdownGroup>
                 <GroupTitle>ملف</GroupTitle>
 

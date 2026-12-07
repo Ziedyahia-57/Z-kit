@@ -1,8 +1,23 @@
 {
   "name": "z-kit",
-  "private": true,
-  "version": "0.0.0",
+  "version": "0.1.0",
+  "description": "A React UI component library",
   "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./styles.css": "./dist/styles.css"
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": [
+    "**/*.css"
+  ],
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -12,10 +27,12 @@
     "build-storybook": "storybook build",
     "chromatic": "npx chromatic --project-token=chpt_8200913da3419ac"
   },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
   "dependencies": {
-    "motion": "^12.38.0",
-    "react": "^19.2.4",
-    "react-dom": "^19.2.4"
+    "motion": "^12.38.0"
   },
   "devDependencies": {
     "@chromatic-com/storybook": "^5.1.2",
@@ -27,8 +44,9 @@
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.1",
-    "@vitest/browser-playwright": "^4.1.2",
-    "@vitest/coverage-v8": "^4.1.2",
+    "@vitest/browser": "4.1.12",
+    "@vitest/browser-playwright": "4.1.12",
+    "@vitest/coverage-v8": "4.1.12",
     "chromatic": "^18.0.1",
     "eslint": "^9.39.4",
     "eslint-plugin-react-hooks": "^7.0.1",
@@ -40,6 +58,15 @@
     "sass-embedded": "^1.98.0",
     "storybook": "^10.3.6",
     "vite": "^8.0.1",
-    "vitest": "^4.1.2"
+    "vitest": "4.1.12"
+  },
+  "overrides": {
+    "@joshwooding/vite-plugin-react-docgen-typescript": "0.9.1",
+    "glob": "^14.0.3",
+    "minimatch": "^11.0.9"
+  },
+  "allowScripts": {
+    "@parcel/watcher@2.6.0": true,
+    "esbuild@0.28.2": true
   }
 }

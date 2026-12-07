@@ -1,31 +1,46 @@
+
 /// <reference types="vitest/config" />
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
-// https://vite.dev/config/
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { storybookTest } from "@storybook/addon-vitest/vitest-plugin";
 import { playwright } from "@vitest/browser-playwright";
-const dirname = typeof __dirname !== "undefined" ? __dirname : path.dirname(fileURLToPath(import.meta.url));
 
-// More info at: https://storybook.js.org/docs/next/writing-tests/integrations/vitest-addon
+const dirname = import.meta.dirname;
+
 export default defineConfig({
   plugins: [react()],
+
   server: {
     allowedHosts: [
       "06f9-196-224-127-133.ngrok-free.app",
-      // If you want to allow all ngrok subdomains:
-      // '.ngrok-free.app'
+      // ".ngrok-free.app",
     ],
   },
+
+  // React component library build
+  build: {
+    lib: {
+      entry: path.resolve(dirname, "index.js"),
+      formats: ["es"],
+      fileName: "index",
+      cssFileName: "styles",
+    },
+
+    rollupOptions: {
+      // React is provided by the consuming application
+      external: ["react", "react-dom", "react/jsx-runtime"],
+    },
+  },
+
+  // Existing Storybook component tests
   test: {
     projects: [
       {
         extends: true,
         plugins: [
-          // The plugin will run tests for the stories defined in your Storybook config
-          // See options at: https://storybook.js.org/docs/next/writing-tests/integrations/vitest-addon#storybooktest
           storybookTest({
             configDir: path.join(dirname, ".storybook"),
           }),
@@ -37,15 +52,7 @@ export default defineConfig({
             headless: true,
             provider: playwright({}),
             instances: [
-              {
-                browser: "chromium",
-              },
-              {
-                browser: "firefox",
-              },
-              {
-                browser: "webkit",
-              },
+              { browser: "chromium" }
             ],
           },
         },

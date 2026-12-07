@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import Chart from './Chart';
+import { Chart } from './Chart';
 import { Button } from '../button/Button';
 
 const barData = [4, 7, 11, 9, 14, 11, 11, 14, 11, 17, 6, 11, 9, 14, 11, 11, 14, 11, 14, 9];
@@ -435,7 +435,7 @@ export const lineChartRTL = {
         data: { control: false },
     },
     args: {
-        hartType: 'line',
+        chartType: 'line',
         points: 20,
         stacked: true,
         series: 2,
@@ -526,6 +526,65 @@ export const barChartRTL = {
         startColor: 'blue',
         showXAxis: true,
         showYAxis: false,
+        rtl: true,
+    },
+};
+
+
+export const radialChartRTL = {
+    name: 'Radial chart (rtl)',
+    parameters: { resizableContainer: false },
+    render: (args) => (
+        <RadialDemo
+            stacked={args.stacked}
+            value={args.value}
+            max={args.max}
+            data={args.data}
+            centerLabel={args.centerLabel}
+            startColor={args.startColor}
+            containerWidth={args.containerWidth}
+            containerHeight={args.containerHeight}
+            labels={{
+                randomize: 'عشوائي',
+                auto: 'تحديث تلقائي',
+                stopAuto: 'إيقاف التحديث التلقائي',
+            }}
+        />
+    ),
+    argTypes: {
+        stacked: {
+            control: 'boolean',
+            description: 'Display multiple stacked segments',
+        },
+        startColor: {
+            control: 'select',
+            options: START_COLORS,
+            description: 'Color of the first segment; the rest follow the color wheel',
+        },
+        value: {
+            control: { type: 'range', min: 0, max: 1830, step: 10 },
+            if: { arg: 'stacked', eq: false },
+        },
+        max: {
+            control: { type: 'range', min: 100, max: 3000, step: 10 },
+            if: { arg: 'stacked', eq: false },
+        },
+        data: {
+            control: 'object',
+            if: { arg: 'stacked', eq: true },
+            description: 'Values for each segment',
+        },
+        centerLabel: {
+            control: 'text',
+        },
+    },
+    args: {
+        stacked: true,
+        startColor: 'blue',
+        value: 1560,
+        max: 1830,
+        data: [450, 360, 450, 300],
+        centerLabel: 'الزوار',
         rtl: true,
     },
 };

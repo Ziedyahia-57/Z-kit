@@ -263,7 +263,7 @@ export function EmailInput(props) {
         }
     };
 
-    const handleFocus = () => {
+    const handleFocus = (e) => {
         setIsFocused(true);
         if (onFocus) onFocus();
         e.target.select();

@@ -3,6 +3,7 @@
 .checkbox {
 
     .checkbox-wrapper {
+        position: relative; // anchors the visually-hidden input
         display: grid;
         grid-template-columns: 16px 1fr;
         grid-template-rows: auto auto;
@@ -10,19 +11,26 @@
         column-gap: 12px;
         width: fit-content;
         line-height: 1.5;
-        overflow: hidden;
         cursor: pointer;
-
+        
         .checkbox-button {
-            display: none;
+            position: absolute;
+            top: 0;
+            inset-inline-start: 0;
+            width: 16px;
+            height: 16px;
+            margin: 0;
+            opacity: 0;
+            pointer-events: none; // clicks go through the <label>
         }
 
         .checkbox-indicator {
             grid-column: 1;
             grid-row: 1;
-            display: flex;
-            align-items: center;
-            justify-content: center;
+            display: grid;
+            grid-template-columns: minmax(0, 1fr);
+            grid-template-rows: minmax(0, 1fr);
+            place-items: center;
             width: 16px;
             height: 16px;
             border-radius: 4px;
@@ -40,6 +48,21 @@
             color: var(--gray-25);
         }
 
+        // Both icons sit in the same cell and cross-fade / scale between states.
+        .checkbox-icon {
+            grid-area: 1 / 1;
+            opacity: 0;
+            transform: scale(0.5);
+            transition: opacity 0.15s ease, transform 0.2s ease;
+        }
+
+        // Keyboard focus
+        .checkbox-button:focus-visible~.checkbox-indicator {
+            outline: 2px solid var(--primary-600);
+            outline-offset: 2px;
+        }
+
+        // Labels are <span>s now (a <p> inside a <label> is invalid HTML).
         .checkbox-label {
             grid-column: 2;
             grid-row: 1;
@@ -47,10 +70,6 @@
             transition: color 0.2s ease;
             color: var(--gray-950);
             cursor: pointer;
-
-            p {
-                margin: 0;
-            }
         }
 
         .checkbox-details {
@@ -60,9 +79,15 @@
             transition: color 0.2s ease;
             color: var(--gray-600);
             cursor: pointer;
+        }
 
-            p {
-                margin: 0;
+        @media (prefers-reduced-motion: reduce) {
+
+            .checkbox-indicator,
+            .checkbox-icon,
+            .checkbox-label,
+            .checkbox-details {
+                transition: none;
             }
         }
 
@@ -80,6 +105,10 @@
                 color: var(--gray-25);
             }
 
+            .checkbox-button:focus-visible~.checkbox-indicator {
+                outline-color: var(--primary-500);
+            }
+
             .checkbox-label {
                 color: var(--gray-50);
             }
@@ -90,13 +119,24 @@
         }
     }
 
+    // ── Icon visibility per state ─────────────────────────────────────────
+    &[data-state="checked"] .checkbox-wrapper .checkbox-icon-check,
+    &[data-state="indeterminate"] .checkbox-wrapper .checkbox-icon-indeterminate {
+        opacity: 1;
+        transform: scale(1);
+    }
+
     // ── Disabled state ────────────────────────────────────────────────────
     &.disabled {
+
+        .checkbox-wrapper,
+        .checkbox-wrapper .checkbox-indicator {
+            cursor: not-allowed;
+        }
 
         .checkbox-indicator {
             background: var(--gray-50);
             border-color: var(--gray-100);
-            cursor: not-allowed;
         }
 
         .checkbox-wrapper .checkbox-button:checked~.checkbox-indicator,
