@@ -4,24 +4,6 @@
     width: 100%;
     line-height: 1.5;
 
-    .marquee-title {
-        text-align: center;
-        color: var(--gray-950);
-        margin-bottom: 2.5rem;
-        transition: color 0.3s ease;
-
-        // class instead of `h5` so the heading level can change without losing the styles
-        .marquee-title__heading {
-            letter-spacing: 0.12em;
-            font-weight: 400;
-            text-transform: uppercase;
-        }
-
-        body[data-dark='true'] & {
-            color: var(--gray-50);
-        }
-    }
-
     .marquee-brands {
         --logo-size: 1.5rem;
         --gap: clamp(20px, 5vw, 80px);
@@ -81,12 +63,11 @@
 
         svg,
         img {
-            // Fixed box (2:1) so the layout never changes when an image finishes loading.
-            // Late-arriving widths were what made the track re-measure and stutter.
-            // Override per brand with --logo-width.
             --blur: blur(0);
             --invert: invert(0);
 
+            // Fixed box (2:1) so the layout doesn't change when an image finishes loading.
+            // Override the width per brand with --logo-width.
             object-fit: contain;
             width: var(--logo-width, 3rem);
             height: var(--logo-size);
@@ -100,8 +81,8 @@
                 opacity 0.6s ease;
         }
 
-        // blur into view once loaded (`data-loaded` is set by MarqueeBrand)
-        img:not([data-loaded]) {
+        // blur into view once loaded (`data-state` is managed by MarqueeBrand)
+        img[data-state='loading'] {
             --blur: blur(12px);
             opacity: 0;
         }
@@ -136,31 +117,10 @@
 
             img,
             svg {
+                object-fit: contain;
                 width: var(--logo-width, 8rem);
                 height: 4rem;
             }
-        }
-    }
-
-    .marquee-toggle {
-        display: block;
-        margin: 1.5rem auto 0;
-        padding: 0.4rem 0.9rem;
-        font: inherit;
-        font-size: 0.875rem;
-        color: var(--gray-900);
-        background: transparent;
-        border: 1px solid currentColor;
-        border-radius: 999px;
-        cursor: pointer;
-
-        body[data-dark='true'] & {
-            color: var(--gray-100);
-        }
-
-        &:focus-visible {
-            outline: 2px solid currentColor;
-            outline-offset: 3px;
         }
     }
 }

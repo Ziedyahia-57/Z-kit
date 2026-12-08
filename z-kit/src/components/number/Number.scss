@@ -13,17 +13,14 @@ $segment-min: 2.2ch;
 
     // ---- Error Text styling ----
     .number-error {
-        position: relative;
-        top: -4px;
-        text-transform: capitalize;
-        color: var(--red-600);
         opacity: 0;
+        visibility: hidden;
+        transition: opacity 180ms ease, visibility 180ms ease;
         pointer-events: none;
-        transition: opacity 0.2s ease, transform 0.2s ease, color 0.2s ease;
 
         &.visible {
             opacity: 1;
-            pointer-events: auto;
+            visibility: visible;
         }
 
         body[data-dark="true"] & {
@@ -452,6 +449,25 @@ $segment-min: 2.2ch;
         min-width: #{$segment-min};
         text-align: center;
     }
+    @media (prefers-reduced-motion: reduce) {
+    .number-input {
+        animation: none;
+        transition: none;
+    }
+
+    // Restore the native caret when the animated custom caret is disabled.
+    .number-input.custom-render {
+        caret-color: var(--caret-color) !important;
+    }
+
+    .number-error,
+    .number-label,
+    .number-visual-overlay,
+    .number-plus,
+    .number-minus {
+        transition: none;
+    }
+}
 }
 
 .rtl {
@@ -484,3 +500,4 @@ $segment-min: 2.2ch;
         }
     }
 }
+

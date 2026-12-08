@@ -1,6 +1,6 @@
+
 import { Number } from './Number';
 import { useEffect } from 'react';
-
 
 // Decorator that responds to a darkMode arg
 const withDarkModeControl = (Story, context) => {
@@ -41,71 +41,145 @@ const meta = {
     component: Number,
     tags: ["autodocs"],
     decorators: [withDarkModeControl, withRTLControl],
+
+    render: ({ darkmode, rtl, ...args }) => <Number {...args} />,
+
     parameters: {
         docs: {
             description: {
-                story: "Number Input UI Component",
+                story: "Quantity selector with controlled and uncontrolled values, configurable bounds, keyboard interaction, and form support.",
             },
-        }
+        },
     },
+
     argTypes: {
+        // Storybook-only controls
         darkmode: {
-            control: { type: "boolean" },
+            control: "boolean",
             name: "Dark Mode",
             description: "Toggle dark mode theme",
         },
-        label: {
-            control: { type: "text" },
-            name: "Label",
-            description: "Label for the number input",
-        },
-        disabled: {
-            control: { type: "boolean" },
-            name: "Disabled",
-            description: "Defines if the button is disabled",
-        },
-        orientation: {
-            control: { type: "select" },
-            options: ["horizontal", "vertical"],
-            name: "Button Orientation",
-            description: "Toggle icon visibility inside the number input",
-        },
-        min: {
-            control: { type: "number" },
-            name: "Min. Number",
-            description: "Set the minimum value for the number input",
-        },
-        max: {
-            control: { type: "number" },
-            name: "Max. Number",
-            description: "Set the maximum value for the number input",
+        rtl: {
+            control: "boolean",
+            name: "RTL",
+            description: "Displays the component in right-to-left layout",
         },
 
-    }
-}
+        // Value
+        value: {
+            control: "number",
+            description: "Controlled value. Use instead of defaultValue.",
+        },
+        defaultValue: {
+            control: "number",
+            description: "Initial uncontrolled value. Use instead of value.",
+        },
+        onValueChange: {
+            action: "value changed",
+            table: { category: "Events" },
+        },
+        onChange: {
+            action: "blur change (deprecated)",
+            table: { category: "Events" },
+        },
+
+        // Bounds and increments
+        min: {
+            control: "number",
+            name: "Minimum",
+            description: "Minimum permitted value",
+        },
+        max: {
+            control: "number",
+            name: "Maximum",
+            description: "Maximum permitted value",
+        },
+        step: {
+            control: "number",
+            description: "Increment/decrement amount",
+        },
+        shiftStep: {
+            control: "number",
+            description: "Increment/decrement amount while Shift is held",
+        },
+        wrap: {
+            control: "boolean",
+            description: "Wrap between minimum and maximum values",
+        },
+
+        // Appearance
+        label: {
+            control: "text",
+            description: "Visible label and accessible name",
+        },
+        orientation: {
+            control: "select",
+            options: ["horizontal", "vertical"],
+            description: "Arrangement of the increment and decrement controls",
+        },
+        disabled: {
+            control: "boolean",
+            description: "Disables the quantity selector",
+        },
+
+        // Form and validation
+        name: {
+            control: "text",
+            description: "Native form field name",
+        },
+        required: {
+            control: "boolean",
+            description: "Makes the input required for native form validation",
+        },
+        error: {
+            control: "boolean",
+            description: "Displays the error state",
+        },
+        errorText: {
+            control: "text",
+            description: "Error message displayed below the selector",
+        },
+
+        // Native events
+        onPaste: {
+            action: "paste",
+            table: { category: "Events" },
+        },
+        onInvalid: {
+            action: "invalid",
+            table: { category: "Events" },
+        },
+    },
+};
 
 export default meta;
 
 export const number = {
     args: {
         darkmode: false,
-        label: "quantity",
-        disabled: false,
+        rtl: false,
+        label: "Quantity",
+        value: undefined,
+        defaultValue: undefined,
         min: 0,
         max: 100,
+        step: 1,
+        shiftStep: 10,
+        wrap: false,
         orientation: "horizontal",
-    }
-}
+        disabled: false,
+        required: false,
+        name: "",
+        error: false,
+        errorText: "Please enter a valid quantity.",
+    },
+};
 
 export const numberRTL = {
     name: "Number (rtl)",
     args: {
-        darkmode: false,
+        ...number.args,
         label: "الكمية",
-        disabled: false,
-        min: 0,
-        max: 100,
-        orientation: "horizontal",
-        rtl: true
-    }
-}
+        rtl: true,
+    },
+};
