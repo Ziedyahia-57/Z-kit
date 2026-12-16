@@ -244,37 +244,13 @@ export const PromptInput = ({
             <div className="prompt-settings">
                 <div className="tools">
                     <Button
-                        variant="secondary" size="small"
-                        buttonType="icon"
+                        variant="secondary" size="small" monochrome={true}
                         aria-label="Add attachment"
                     >
                         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-plus-icon lucide-plus">
                             <path d="M5 12h14" />
                             <path d="M12 5v14" />
                         </svg>
-                    </Button>
-                    <Button
-                        variant="secondary" size="small"
-                        buttonType="icon"
-                        aria-label="Search the web"
-                    >
-                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-globe-icon lucide-globe">
-                            <circle cx="12" cy="12" r="10" />
-                            <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
-                            <path d="M2 12h20" />
-                        </svg>
-                    </Button>
-                    <Button
-                        variant="secondary" size="small"
-                        buttonType="icon"
-                        aria-label="Extended thinking"
-                    >
-                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-atom-icon lucide-atom">
-                            <circle cx="12" cy="12" r="1" />
-                            <path d="M20.2 20.2c2.04-2.03.02-7.36-4.5-11.9-4.54-4.52-9.87-6.54-11.9-4.5-2.04 2.03-.02 7.36 4.5 11.9 4.54 4.52 9.87 6.54 11.9 4.5Z" />
-                            <path d="M15.7 15.7c4.52-4.54 6.54-9.87 4.5-11.9-2.03-2.04-7.36-.02-11.9 4.5-4.52 4.54-6.54 9.87-4.5 11.9 2.03 2.04 7.36.02 11.9-4.5Z" />
-                        </svg>
-
                     </Button>
                 </div>
                 <div className="response">
@@ -312,8 +288,7 @@ export const PromptInput = ({
                     </DropdownWrapper>
 
                     <Button
-                        variant="secondary" size="small"
-                        buttonType="icon"
+                        variant="secondary" size="small" monochrome={true}
                         aria-label="Dictate"
                     >
 
@@ -325,8 +300,7 @@ export const PromptInput = ({
                     </Button>
 
                     <Button
-                        variant="primary" size="small"
-                        buttonType="icon"
+                        variant="primary" size="small" monochrome={true}
                         aria-label="Send message"
                         disabled={!canSubmit}
                         onClick={handleSubmit}

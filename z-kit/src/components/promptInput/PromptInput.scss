@@ -2,7 +2,7 @@
 
 .prompt {
     display: flex;
-    padding: 12px;
+    padding: 8px;
     gap: 8px;
     flex-direction: column;
     background: var(--gray-25);
@@ -88,17 +88,6 @@
         .response {
             display: flex;
             gap: 8px;
-        }
-    }
-
-    button.primary {
-        background: var(--gray-900);
-        border-color: var(--gray-800);
-
-        &:disabled {
-            background: var(--gray-200);
-            border-color: var(--gray-200);
-            cursor: not-allowed;
         }
     }
 
