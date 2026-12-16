@@ -66,7 +66,7 @@ const meta = {
         },
         icon: {
             control: { type: "select" },
-            options: ["chart", "timer", "star", "check", "plus"],
+            options: ["chart", "clock", "error", "star", "check", "plus"],
             name: "Icon (when applicable)",
             description: "Icon to display when tag type includes icon",
             if: { arg: "tagType", neq: "label" },

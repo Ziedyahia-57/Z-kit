@@ -4,16 +4,16 @@ import './Chart.scss';
 /* ---------- helpers ---------- */
 
 // Smooth curve through points (Catmull-Rom -> cubic bezier)
-const buildSmoothPath = (points) => {
+const buildSmoothPath = (points, t = 0.18) => { // t: tension, 0 = straight lines
     if (points.length < 2) return '';
-    const t = 0.18; // tension: 0 = straight lines, 1 = high curvature
     let d = `M ${points[0].x} ${points[0].y}`;
     for (let i = 0; i < points.length - 1; i++) {
         const p0 = points[i - 1] || points[i];
         const p1 = points[i];
         const p2 = points[i + 1];
         const p3 = points[i + 2] || p2;
-        d += ` C ${p1.x + (p2.x - p0.x) * t} ${p1.y + (p2.y - p0.y) * t}, ${p2.x - (p3.x - p1.x) * t} ${p2.y - (p3.y - p1.y) * t}, ${p2.x} ${p2.y}`;
+        const cl = (v) => Math.min(Math.max(v, 0), 100); // keeps the curve inside the plot
+        d += ` C ${p1.x + (p2.x - p0.x) * t} ${cl(p1.y + (p2.y - p0.y) * t)}, ${p2.x - (p3.x - p1.x) * t} ${cl(p2.y - (p3.y - p1.y) * t)}, ${p2.x} ${p2.y}`;
     }
     return d;
 };
@@ -120,7 +120,10 @@ const useTweenedPoints = (target, resetKey, duration = 300) => {
     return [keyRef.current !== resetKey ? target : current, animating];
 };
 
-// true when `direction: rtl` applies to the chart (e.g. dir="rtl" on body)
+// true when `direction: rtl` applies to the chart. The direction can be set on any
+// ancestor (html, body, a wrapper with a class), so all of them are observed.
+// true when `direction: rtl` applies to the chart. The direction can be set on any
+// ancestor (html, body, a wrapper with a class), so all of them are observed.
 const useIsRtl = (ref) => {
     const read = (el) => getComputedStyle(el ?? document.body).direction === 'rtl';
     const [rtl, setRtl] = useState(() => typeof document !== 'undefined' && read(document.body));
@@ -132,6 +135,7 @@ const useIsRtl = (ref) => {
         const opts = { attributes: true, attributeFilter: ['dir', 'style', 'class'] };
         mo.observe(document.documentElement, opts);
         mo.observe(document.body, opts);
+        for (let el = ref.current; el; el = el.parentElement) mo.observe(el, opts);
         return () => mo.disconnect();
     }, [ref]);
 
@@ -146,6 +150,8 @@ const RING_OUT = 96; // viewBox units
 const RING_IN = 66;
 const CORNER = 4; // corner radius of the arcs
 const SEG_GAP = 4; // gap between stacked segments
+const RADIAL_TICKS = 26; // ticks along the arc in `segmented`
+const TICK_W = 3.5; // viewBox units
 
 const polar = (r, deg) => {
     const a = (deg * Math.PI) / 180;
@@ -227,6 +233,7 @@ const useTweenedNumbers = (target, duration = 400) => {
 const RadialChart = ({
     data = EMPTY, // number | number[]  (stacked: one number per segment)
     stacked = false,
+    segmented = false, // thin radial ticks instead of continuous arcs
     startColor,
     max, // value that fills the whole arc (defaults to the total)
     centerLabel, // small text under the number, e.g. "Visitors"
@@ -276,6 +283,21 @@ const RadialChart = ({
     const isHovering = stacked && hovered !== null && values[hovered] > 0;
     const level = (k) => (isHovering ? (k === hovered ? 0 : MAX_BAR_LEVEL) : IDLE_BAR_LEVEL);
     const center = isHovering ? values[hovered] : total;
+    // the center number rolls to its new value instead of jumping
+    const [rolling] = useTweenedNumbers([center], 500);
+    // keep the same number of decimals as the target, so integers stay whole while rolling
+    const decimals = (String(center).split('.')[1] || '').length;
+    const rolled = Number.isFinite(rolling) ? +rolling.toFixed(decimals) : center;
+    // segmented: one tick per slot, coloured by the segment it falls in (null = unfilled)
+    const ticks = segmented
+        ? Array.from({ length: RADIAL_TICKS }, (_, i) => {
+            const deg = RADIAL_START + ((i + 0.5) / RADIAL_TICKS) * sweep;
+            const hit = segments.find((s) => deg >= s.a0 && deg < s.a1);
+            const [x1, y1] = polar(RING_IN + TICK_W / 2, deg);
+            const [x2, y2] = polar(RING_OUT - TICK_W / 2, deg);
+            return { i, k: hit ? hit.k : null, x1, y1, x2, y2 };
+        })
+        : EMPTY;
 
     const show = (k) => (e) => {
         setHovered(k);
@@ -309,7 +331,7 @@ const RadialChart = ({
             <div className="chart__radial">
                 <div className="chart__radial-box">
                     <svg className="chart__radial-svg" viewBox="-100 -100 200 130" aria-hidden="true">
-                        {track && (
+                        {!segmented && track && (
                             <path
                                 d={track}
                                 className="chart__arc chart__arc--track"
@@ -328,27 +350,347 @@ const RadialChart = ({
                                         onPointerDown={show(k)}
                                     />
                                 ))}
-                            {segments.map(({ k, d }) =>
-                                d && (
-                                    <path
-                                        key={k}
-                                        d={d}
-                                        className={`chart__arc chart__arc--l${level(k)} ${seriesColor(k)}`.trim()}
-                                        strokeWidth={CORNER * 2}
-                                        strokeLinejoin="round"
-                                        onPointerEnter={stacked ? show(k) : undefined}
-                                        onPointerDown={stacked ? show(k) : undefined}
+                            {segmented
+                                ? ticks.map(({ i, k, x1, y1, x2, y2 }) => (
+                                    <line
+                                        key={i}
+                                        x1={x1}
+                                        y1={y1}
+                                        x2={x2}
+                                        y2={y2}
+                                        strokeWidth={TICK_W}
+                                        strokeLinecap="round"
+                                        pointerEvents="none" // the cones underneath handle hover
+                                        className={
+                                            k === null
+                                                ? 'chart__arc chart__arc--track'
+                                                : `chart__arc chart__arc--l${level(k)} ${seriesColor(k)}`.trim()
+                                        }
                                     />
-                                )
-                            )}
+                                ))
+                                : segments.map(({ k, d }) =>
+                                    d && (
+                                        <path
+                                            key={k}
+                                            d={d}
+                                            className={`chart__arc chart__arc--l${level(k)} ${seriesColor(k)}`.trim()}
+                                            strokeWidth={CORNER * 2}
+                                            strokeLinejoin="round"
+                                            onPointerEnter={stacked ? show(k) : undefined}
+                                            onPointerDown={stacked ? show(k) : undefined}
+                                        />
+                                    )
+                                )}
                         </g>
                     </svg>
 
                     <div className="chart__radial-center">
                         <strong className="chart__radial-value">
-                            {formatValue(center, isHovering ? hovered : undefined)}
+                            {formatValue(rolled, isHovering ? hovered : undefined)}
                         </strong>
                         {centerLabel && <small className="chart__radial-label">{centerLabel}</small>}
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+};
+
+/* ---------- horizontal bar ---------- */
+
+const LABEL_GAP = 6; // px kept between neighbouring marker labels
+const SEG_TICK_W = 5; // px, target width of a tick in `segmented`
+const SEG_TICK_GAP = 8; // px between ticks (keep in sync with the scss)
+
+// touch: a pinned marker is dismissed by scrolling or tapping outside the chart
+const usePinnedDismiss = (rootRef, pinned, dismiss) => {
+    useEffect(() => {
+        if (!pinned) return undefined;
+        const onOutside = (e) => {
+            if (!rootRef.current?.contains(e.target)) dismiss();
+        };
+        document.addEventListener('pointerdown', onOutside, true);
+        window.addEventListener('scroll', dismiss, { capture: true, passive: true });
+        return () => {
+            document.removeEventListener('pointerdown', onOutside, true);
+            window.removeEventListener('scroll', dismiss, { capture: true });
+        };
+    }, [pinned, dismiss, rootRef]);
+};
+
+// Places marker labels inside [0, W] without overlapping. items: [{ k, x, w, size }] in
+// visual px (x = where the marker line is). Returns Map(k -> px shift for the label).
+// Labels that cannot all fit are dropped, smallest segment first, and are missing from the map.
+const layoutLabels = (items, W) => {
+    let list = [...items].sort((a, b) => a.x - b.x);
+    const needed = (l) => l.reduce((a, i) => a + i.w, 0) + LABEL_GAP * Math.max(l.length - 1, 0);
+    while (list.length > 1 && needed(list) > W) {
+        const drop = list.reduce((m, i) => (i.size < m.size ? i : m), list[0]);
+        list = list.filter((i) => i !== drop);
+    }
+    const left = list.map((i) => Math.min(Math.max(i.x - i.w / 2, 0), Math.max(W - i.w, 0)));
+    for (let i = 1; i < list.length; i++) left[i] = Math.max(left[i], left[i - 1] + list[i - 1].w + LABEL_GAP);
+    if (list.length) {
+        const last = list.length - 1;
+        left[last] = Math.min(left[last], Math.max(W - list[last].w, 0));
+    }
+    for (let i = list.length - 2; i >= 0; i--) left[i] = Math.min(left[i], left[i + 1] - list[i].w - LABEL_GAP);
+    return new Map(list.map((i, n) => [i.k, left[n] + i.w / 2 - i.x]));
+};
+
+const HBarChart = ({
+    data = EMPTY, // number | number[]  (stacked: one number per segment)
+    stacked = false,
+    segmented = false, // thin vertical ticks instead of continuous pills
+    startColor,
+    max, // value that fills the whole bar (defaults to the total)
+    formatValue = (v, k, percent) => `${Math.round(percent)}%`, // (value, segmentIndex, percentOfScale)
+    className = '',
+}) => {
+    const rootRef = useRef(null);
+    const trackRef = useRef(null);
+    const pointerX = useRef(null); // last pointer position, to re-pick when segments move
+    const segmentsRef = useRef([]);
+    const labelRefs = useRef({});
+    const [hovered, setHovered] = useState(null);
+    const [pinned, setPinned] = useState(false);
+    const [metrics, setMetrics] = useState({ W: 0, segGap: 0, widths: {} });
+    const rtl = useIsRtl(rootRef);
+
+    const values = useMemo(() => {
+        const list = Array.isArray(data) ? data : [data];
+        const flat = list.map((v) => (Array.isArray(v) ? v.reduce((a, b) => a + b, 0) : v));
+        const clean = flat.map((v) => Math.max(0, Number(v) || 0));
+        return stacked ? clean : clean.slice(0, 1);
+    }, [data, stacked]);
+
+    const total = values.reduce((a, b) => a + b, 0);
+    const scale = Math.max(max ?? total, total) || 1;
+
+    // scale first, then the segment values (same trick as the radial chart)
+    const animated = useTweenedNumbers([scale, ...values]);
+
+    // positions in % of the bar, from the inline start
+    const { segments, rest } = useMemo(() => {
+        const drawScale = animated[0] || 1;
+        let acc = 0;
+        const out = [];
+        animated.slice(1).forEach((v, k) => {
+            if (v <= 0.0001) return;
+            const start = acc;
+            acc += v;
+            out.push({
+                k,
+                start: (start / drawScale) * 100,
+                size: (v / drawScale) * 100,
+                capStart: start <= 1e-9,
+                capEnd: acc >= drawScale - 1e-9,
+            });
+        });
+        const remainder =
+            acc < drawScale - 1e-9
+                ? {
+                    start: (acc / drawScale) * 100,
+                    size: 100 - (acc / drawScale) * 100,
+                    capStart: acc <= 1e-9,
+                    capEnd: true,
+                }
+                : null;
+        return { segments: out, rest: remainder };
+    }, [animated]);
+
+    segmentsRef.current = segments;
+
+    // which segment is under this x position (accounts for rtl)
+    const pick = useCallback(
+        (clientX) => {
+            const el = trackRef.current;
+            if (!el) return null;
+            const rect = el.getBoundingClientRect();
+            if (rect.width === 0) return null;
+            const raw = ((clientX - rect.left) / rect.width) * 100;
+            const pct = rtl ? 100 - raw : raw;
+            const hit = segmentsRef.current.find((s) => pct >= s.start && pct <= s.start + s.size);
+            return hit ? hit.k : null;
+        },
+        [rtl]
+    );
+
+    const seriesColor = (k) => seriesColorClass(k, startColor, stacked);
+    const isHovering = stacked && hovered !== null && values[hovered] > 0;
+    const level = (k) => (isHovering ? (k === hovered ? 0 : MAX_BAR_LEVEL) : IDLE_BAR_LEVEL);
+
+    const move = (e) => {
+        if (!stacked) return;
+        pointerX.current = e.clientX;
+        setHovered(pick(e.clientX));
+        setPinned(e.pointerType === 'touch');
+    };
+    const leave = useCallback((e) => {
+        if (e.pointerType === 'touch') return; // touch stays pinned
+        pointerX.current = null;
+        setHovered(null);
+    }, []);
+    const dismiss = useCallback(() => {
+        pointerX.current = null;
+        setHovered(null);
+        setPinned(false);
+    }, []);
+    usePinnedDismiss(rootRef, pinned, dismiss);
+
+    // segments move while values tween: re-pick under the resting pointer
+    useLayoutEffect(() => {
+        if (!stacked || pointerX.current === null) return;
+        setHovered(pick(pointerX.current));
+    }, [segments, stacked, pick]);
+
+    // track width, segment gap and label widths, for label placement
+    const measure = useCallback(() => {
+        const track = trackRef.current;
+        if (!track) return;
+        const W = track.clientWidth;
+        const segGap = parseFloat(getComputedStyle(track).getPropertyValue('--chart-seg-gap')) || 0;
+        const widths = {};
+        Object.entries(labelRefs.current).forEach(([k, el]) => {
+            if (el) widths[k] = el.offsetWidth;
+        });
+        setMetrics((prev) => {
+            const keys = Object.keys(widths);
+            const same =
+                prev.W === W &&
+                prev.segGap === segGap &&
+                keys.length === Object.keys(prev.widths).length &&
+                keys.every((k) => prev.widths[k] === widths[k]);
+            return same ? prev : { W, segGap, widths };
+        });
+    }, []);
+
+    useLayoutEffect(measure); // label text can change on every render
+    useEffect(() => {
+        const track = trackRef.current;
+        if (!track) return undefined;
+        const ro = new ResizeObserver(measure);
+        ro.observe(track);
+        return () => ro.disconnect();
+    }, [measure]);
+
+    // the gap between neighbours is split in half on each side of a joint
+    const fillStyle = (s) => ({
+        marginInlineStart: s.capStart ? 0 : 'calc(var(--chart-seg-gap) / 2)',
+        marginInlineEnd: s.capEnd ? 0 : 'calc(var(--chart-seg-gap) / 2)',
+    });
+    const slotStyle = (s) => ({ insetInlineStart: `${s.start}%`, width: `${s.size}%` });
+    const percentOf = (k) => (values[k] / scale) * 100;
+
+    // markers that exist, and the ones allowed to show right now
+    const markerSegs = segments.filter((s) => s.k < values.length && (stacked || s.k === 0));
+    // all markers show at rest; while a segment is hovered, only its marker stays
+    const wanted = (k) => !stacked || !isHovering || hovered === k;
+
+    // where each label goes, so that labels never overlap or leave the track
+    const placement = (() => {
+        const { W, segGap, widths } = metrics;
+        const cands = markerSegs.filter((s) => wanted(s.k));
+        if (W === 0) return new Map(cands.map((s) => [s.k, 0]));
+        return layoutLabels(
+            cands.map((s) => {
+                const end = ((s.start + s.size) / 100) * W - (s.capEnd || segmented ? 0 : segGap / 2);
+                return { k: s.k, x: rtl ? W - end : end, w: widths[s.k] ?? 0, size: s.size };
+            }),
+            W
+        );
+    })();
+
+    // segmented: how many ticks fit, and which segment each one belongs to (null = unfilled)
+    const tickCount =
+        metrics.W > 0
+            ? Math.max(1, Math.floor((metrics.W + SEG_TICK_GAP) / (SEG_TICK_W + SEG_TICK_GAP)))
+            : 24;
+    const ticks = segmented
+        ? Array.from({ length: tickCount }, (_, i) => {
+            const c = ((i + 0.5) / tickCount) * 100;
+            const hit = segments.find((s) => c >= s.start && c < s.start + s.size);
+            return { i, k: hit ? hit.k : null };
+        })
+        : EMPTY;
+
+    return (
+        <div
+            ref={rootRef}
+            className={`chart chart--hbar ${segmented ? 'chart--segmented' : ''} ${className}`.trim()}
+        >
+            <div className="chart__hbar">
+                <div className="chart__hbar-plot">
+                    <div
+                        ref={trackRef}
+                        className="chart__hbar-track"
+                        onPointerMove={move}
+                        onPointerDown={move}
+                        onPointerLeave={stacked ? leave : undefined}
+                    >
+                        {segmented && (
+                            <div className="chart__hbar-ticks" aria-hidden="true">
+                                {ticks.map(({ i, k }) => (
+                                    <i
+                                        key={i}
+                                        className={
+                                            k === null
+                                                ? 'chart__hbar-tick chart__hbar-tick--track'
+                                                : `chart__hbar-tick chart__hbar-tick--l${level(k)} ${seriesColor(k)}`.trim()
+                                        }
+                                    />
+                                ))}
+                            </div>
+                        )}
+
+                        {!segmented && rest && (
+                            <span className="chart__hbar-slot" style={slotStyle(rest)}>
+                                <i className="chart__hbar-fill chart__hbar-fill--track" style={fillStyle(rest)} />
+                            </span>
+                        )}
+
+                        {/* each slot spans its bar AND the marker zone above it, so the zone is the hover area.
+                            In segmented mode the slots stay as invisible hover zones. */}
+                        {segments.map((s) => (
+                            <span key={s.k} className="chart__hbar-slot" style={slotStyle(s)}>
+                                {!segmented && (
+                                    <i
+                                        className={`chart__hbar-fill chart__hbar-fill--l${level(s.k)} ${seriesColor(s.k)}`.trim()}
+                                        style={fillStyle(s)}
+                                    />
+                                )}
+                            </span>
+                        ))}
+
+                        {/* marker at the end of each bar */}
+                        {markerSegs.map((s) => {
+                            const end = s.start + s.size; // % from the inline start
+                            const shift = placement.get(s.k);
+                            const visible = wanted(s.k) && shift !== undefined;
+                            return (
+                                <div
+                                    key={`marker-${s.k}`}
+                                    className={`chart__marker chart__marker--end ${visible ? 'chart__marker--visible' : ''}`.trim()}
+                                    style={{
+                                        // the fill ends half a gap before the slot ends, unless it is the last one
+                                        '--chart-end-gap': s.capEnd || segmented ? '0px' : 'calc(var(--chart-seg-gap) / 2)',
+                                        insetInlineEnd: `calc(${100 - end}% + var(--chart-end-gap))`,
+                                    }}
+                                    aria-hidden="true"
+                                >
+                                    <small
+                                        ref={(el) => {
+                                            labelRefs.current[s.k] = el;
+                                        }}
+                                        className="chart__marker-label"
+                                        style={{ transform: `translateX(${shift ?? 0}px)` }}
+                                    >
+                                        {formatValue(values[s.k], s.k, percentOf(s.k))}
+                                    </small>
+                                    <i className="chart__marker-line" />
+                                </div>
+                            );
+                        })}
                     </div>
                 </div>
             </div>
@@ -362,6 +704,7 @@ const CartesianChart = ({
     chartType = 'bar', // 'bar' | 'area' | 'line'
     data = EMPTY, // number[] (or number[][] when `stacked`, first series = bottom of the stack)
     labels, // optional x-axis labels, one per data point (defaults to the index)
+    smooth = true, // line / area: curved segments (false = straight lines)
     stacked = false, // stack multiple series on top of each other
     series, // how many series to show (defaults to all of `data`)
     startColor,
@@ -415,20 +758,56 @@ const CartesianChart = ({
     );
     heldRef.current = barRows;
 
+    // any value below zero? then the x axis moves to the middle of the plot
+    const hasNeg = useMemo(() => rows.some((r) => r.some((v) => v < 0)), [rows]);
+
+    // curves with negative values are layered, not stacked: a running total of mixed signs
+    // makes the series cross and cover each other. Stacked bars split by sign instead.
+    const stackData = stacked && !(hasNeg && !isBar);
+
     // where each series ends at point i: running totals when stacked, its own value when layered
     const tops = useMemo(() => {
-        if (!stacked) return rows;
+        if (!stackData) return rows;
         const running = new Array(count).fill(0);
         return rows.map((row) => row.map((v, i) => (running[i] += v)));
-    }, [rows, count, stacked]);
+    }, [rows, count, stackData]);
 
-    // tallest point at each index; drives the scale (and the stacked bar total)
-    const peaks = useMemo(
-        () => Array.from({ length: count }, (_, i) => Math.max(0, ...tops.map((t) => t[i]))),
-        [tops, count]
+    // per index: how far the data reaches from zero (drives the scale),
+    // and how high it reaches above zero (where the marker goes)
+    const { extents, highs } = useMemo(() => {
+        const ext = new Array(count).fill(0);
+        const hi = new Array(count).fill(0);
+        for (let i = 0; i < count; i++) {
+            if (isBar && stacked) {
+                // positive and negative segments stack separately
+                let pos = 0;
+                let neg = 0;
+                rows.forEach((r) => {
+                    if (r[i] >= 0) pos += r[i];
+                    else neg -= r[i];
+                });
+                ext[i] = Math.max(pos, neg);
+                hi[i] = pos;
+            } else {
+                const vals = tops.map((t) => t[i]);
+                ext[i] = Math.max(0, ...vals.map(Math.abs));
+                hi[i] = Math.max(0, ...vals);
+            }
+        }
+        return { extents: ext, highs: hi };
+    }, [rows, tops, count, isBar, stacked]);
+
+    // with negatives, leave ~10% of headroom so the extreme values never touch the plot's edges
+    const { niceMax, ticks } = useMemo(
+        () => buildScale(hasNeg ? extents.map((v) => v * 1.1) : extents, hasNeg ? 2 : 4),
+        [extents, hasNeg]
     );
-    //const totals = tops[tops.length - 1] ?? EMPTY;
-    const { niceMax, ticks } = useMemo(() => buildScale(peaks), [peaks]);
+
+    // with negatives the scale runs from -niceMax to niceMax, so zero sits in the middle
+    const span = hasNeg ? niceMax * 2 : niceMax;
+    const zero = hasNeg ? 50 : 0; // % from the bottom of the plot where the value 0 is
+    const zeroY = 100 - zero; // the same, measured from the top (svg / marker y)
+    const yOf = useCallback((v) => 100 - (zero + (v / span) * 100), [zero, span]);
 
     const isHovering = hovered !== null && hovered < count;
 
@@ -518,8 +897,14 @@ const CartesianChart = ({
 
     // one array of points per series, at the top edge of that series
     const points = useMemo(
-        () => tops.map((top) => top.map((v, i) => ({ x: xAt(i), y: 100 - (v / niceMax) * 100 }))),
-        [tops, niceMax, xAt]
+        () =>
+            tops.map((top) =>
+                top.map((v, i) => {
+                    const y = yOf(v);
+                    return { x: xAt(i), y: Number.isFinite(y) ? y : 100 - zero };
+                })
+            ),
+        [tops, yOf, xAt, zero]
     );
 
     // curve charts draw from the tweened points; bars animate via CSS instead
@@ -583,7 +968,8 @@ const CartesianChart = ({
         if (!pts.length) return null;
         return {
             left: isBar ? leftAt(markerIndex) : `${pts[0].x}%`, // bars: account for the gap between columns
-            y: Math.min(...pts.map((p) => p.y)), // smallest y = highest on screen (the top of the stack)
+            // bars: above the positive stack / tallest bar. curves: the highest point on screen
+            y: isBar ? yOf(highs[markerIndex]) : Math.min(...pts.map((p) => p.y)),
             items: rows.map((row, k) => ({ k, value: row[markerIndex] })),
         };
     })();
@@ -597,6 +983,8 @@ const CartesianChart = ({
     // centre of a marker; grouped bars offset it to the middle of their own bar
     const markerLeft = (k, p) => (isBar ? leftAt(markerIndex) : `${p.x}%`);
 
+    const LINE_GLOW_RADIUS = 18; // % of the plot width over which the highlight fades into the line color
+
     /* ----- renderers ----- */
 
     const renderBars = () => (
@@ -606,7 +994,8 @@ const CartesianChart = ({
                 const level = isHovering ? Math.min(Math.abs(i - hovered), MAX_BAR_LEVEL) : IDLE_BAR_LEVEL;
                 const dir = rtl ? -1 : 1;
                 const push = !isHovering || i === hovered ? 0 : (i < hovered ? -BAR_PUSH : BAR_PUSH) * dir;
-                let below = 0; // stacked: height already used by the segments underneath
+                let above = 0; // stacked: height used by the segments above the axis
+                let underneath = 0; // stacked: height used by the segments below the axis
 
                 return (
                     <span
@@ -620,7 +1009,9 @@ const CartesianChart = ({
                         }}
                     >
                         {rows.map((_, k) => {
-                            const height = ((barRows[k][i] * w) / niceMax) * 100;
+                            const value = barRows[k][i];
+                            const negative = value < 0;
+                            const height = ((Math.abs(value) * w) / span) * 100;
 
                             if (grouped) {
                                 return (
@@ -628,7 +1019,7 @@ const CartesianChart = ({
                                         key={k}
                                         className={`chart__bar chart__bar--l${level} ${seriesColor(k)}`.trim()}
                                         style={{
-                                            bottom: 0,
+                                            bottom: `${negative ? zero - height : zero}%`,
                                             height: `${height}%`,
                                             right: 'auto',
                                             width: `calc${subWidth}`,
@@ -638,15 +1029,21 @@ const CartesianChart = ({
                                 );
                             }
 
-                            const bottom = stacked ? below : 0;
-                            below += height;
-                            // the gap between segments is taken from the upper segment
-                            const gap = k > 0 ? 'var(--chart-seg-gap)' : '0px';
+                            // the gap between segments is taken from the outer segment of each side
+                            const used = negative ? underneath : above;
+                            const gap = used > 0 && !hasNeg ? 'var(--chart-seg-gap)' : '0px';
+                            const edge = negative ? zero - underneath - height : zero + above; // bottom edge, in %
+                            if (negative) underneath += height;
+                            else above += height;
+
                             return (
                                 <span
                                     key={k}
                                     className={`chart__bar chart__bar--l${level} ${seriesColor(k)}`.trim()}
-                                    style={{ bottom: `calc(${bottom}% + ${gap})`, height: `calc(${height}% - ${gap})` }}
+                                    style={{
+                                        bottom: `calc(${edge}% + ${negative ? '0px' : gap})`,
+                                        height: `calc(${height}% - ${gap})`,
+                                    }}
                                 />
                             );
                         })}
@@ -664,24 +1061,46 @@ const CartesianChart = ({
                 .map((pts, k) => ({ pts, k }))
                 .reverse()
                 .map(({ pts, k }) => {
-                    const line = buildSmoothPath(pts);
+                    const line = buildSmoothPath(pts, smooth ? 0.18 : 0);
                     const id = `${gradientId}-${k}`;
                     const first = pts[0];
                     const last = pts[pts.length - 1];
+                    const lineId = `${id}-line`;
+                    // markerIndex keeps its last value after the pointer leaves, so the glow fades out in place
+                    const gx = xAt(Math.min(markerIndex, count - 1));
+                    const stopAt = (v) => `${Math.min(100, Math.max(0, v))}%`;
                     return (
                         <g key={k} className={seriesColor(k) || undefined}>
+                            <defs>
+                                <linearGradient id={lineId} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="100" y2="0">
+                                    <stop className={`chart__lstop chart__lstop--dim ${isHovering ? '' : 'chart__lstop--idle'}`.trim()} offset="0%" />
+                                    <stop className={`chart__lstop chart__lstop--dim ${isHovering ? '' : 'chart__lstop--idle'}`.trim()} offset={stopAt(gx - LINE_GLOW_RADIUS)} />
+                                    <stop className="chart__lstop" offset={stopAt(gx)} />
+                                    <stop className={`chart__lstop chart__lstop--dim ${isHovering ? '' : 'chart__lstop--idle'}`.trim()} offset={stopAt(gx + LINE_GLOW_RADIUS)} />
+                                    <stop className={`chart__lstop chart__lstop--dim ${isHovering ? '' : 'chart__lstop--idle'}`.trim()} offset="100%" />
+                                </linearGradient>
+                            </defs>
                             {filled && (
                                 <defs>
-                                    <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-                                        <stop className="chart__stop chart__stop--top" offset="0%" />
-                                        <stop className="chart__stop chart__stop--bottom" offset="100%" />
-                                    </linearGradient>
+                                    {hasNeg ? (
+                                        // fades toward the axis on both sides of it
+                                        <linearGradient id={id} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="100">
+                                            <stop className="chart__stop chart__stop--top" offset="0%" />
+                                            <stop className="chart__stop chart__stop--bottom" offset={`${zeroY}%`} />
+                                            <stop className="chart__stop chart__stop--top" offset="100%" />
+                                        </linearGradient>
+                                    ) : (
+                                        <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+                                            <stop className="chart__stop chart__stop--top" offset="0%" />
+                                            <stop className="chart__stop chart__stop--bottom" offset="100%" />
+                                        </linearGradient>
+                                    )}
                                 </defs>
                             )}
                             {filled && pts.length > 1 && (
-                                <path d={`${line} L ${last.x} 100 L ${first.x} 100 Z`} fill={`url(#${id})`} />
+                                <path d={`${line} L ${last.x} ${zeroY} L ${first.x} ${zeroY} Z`} fill={`url(#${id})`} />
                             )}
-                            <path d={line} className="chart__line" vectorEffect="non-scaling-stroke" />
+                            <path d={line} className="chart__line" vectorEffect="non-scaling-stroke" style={{ stroke: `url(#${lineId})` }} />
                         </g>
                     );
                 })}
@@ -691,7 +1110,7 @@ const CartesianChart = ({
     return (
         <div
             ref={rootRef}
-            className={`chart chart--${chartType} ${showXAxis ? 'chart--xaxis' : ''} ${showYAxis ? 'chart--yaxis' : ''} ${className}`.trim()}
+            className={`chart chart--${chartType} ${showXAxis ? 'chart--xaxis' : ''} ${showYAxis ? 'chart--yaxis' : ''} ${hasNeg ? 'chart--negative' : ''} ${className}`.trim()}
         >
             <div className="chart__plot" style={{ '--chart-marker-rows': markerRows }}>
                 <div
@@ -703,24 +1122,33 @@ const CartesianChart = ({
                     onPointerCancel={dismiss}
                 >
                     <div className="chart__grid" aria-hidden="true">
+                        {hasNeg && <i className="chart__zero" style={{ bottom: `${zero}%` }} />}
                         {ticks.map((t) => (
-                            <i key={t} style={{ bottom: `${(t / niceMax) * 100}%` }} />
+                            <i key={t} style={{ bottom: `${zero + (t / span) * 100}%` }} />
                         ))}
+                        {hasNeg &&
+                            ticks.map((t) => (
+                                <i key={`-${t}`} style={{ bottom: `${zero - (t / span) * 100}%` }} />
+                            ))}
                     </div>
 
                     {isBar ? renderBars() : renderCurves()}
 
-                    {markers.map(({ k, p, value }) => (
-                        <div
-                            key={k}
-                            className={markerClass}
-                            style={{ left: markerLeft(k, p), bottom: `${100 - p.y}%` }}
-                            aria-hidden="true"
-                        >
-                            <small className="chart__marker-label">{formatValue(value, k)}</small>
-                            <i className="chart__marker-line" />
-                        </div>
-                    ))}
+                    {markers.map(({ k, p, value }) => {
+                        // bars: a negative bar keeps its marker above the axis
+                        const y = isBar ? Math.min(p.y, zeroY) : p.y;
+                        return (
+                            <div
+                                key={k}
+                                className={markerClass}
+                                style={{ left: markerLeft(k, p), bottom: `${100 - y}%` }}
+                                aria-hidden="true"
+                            >
+                                <small className="chart__marker-label">{formatValue(value, k)}</small>
+                                <i className="chart__marker-line" />
+                            </div>
+                        );
+                    })}
 
                     {curveMarker && (
                         <div
@@ -742,10 +1170,16 @@ const CartesianChart = ({
                 </div>
                 <div className="chart__yaxis" aria-hidden="true">
                     {ticks.map((t) => (
-                        <small key={t} style={{ bottom: `${(t / niceMax) * 100}%` }}>
+                        <small key={t} style={{ bottom: `${zero + (t / span) * 100}%` }}>
                             {formatYAxis(t)}
                         </small>
                     ))}
+                    {hasNeg &&
+                        ticks.map((t) => (
+                            <small key={`-${t}`} style={{ bottom: `${zero - (t / span) * 100}%` }}>
+                                {formatYAxis(-t)}
+                            </small>
+                        ))}
                 </div>
             </div>
 
@@ -763,6 +1197,8 @@ const CartesianChart = ({
 
 /* ---------- entry point ---------- */
 
-export const Chart = (props) =>
-    props.chartType === 'radial' ? <RadialChart {...props} /> : <CartesianChart {...props} />;
-
+export const Chart = (props) => {
+    if (props.chartType === 'radial') return <RadialChart {...props} />;
+    if (props.chartType === 'hbar') return <HBarChart {...props} />;
+    return <CartesianChart {...props} />;
+};

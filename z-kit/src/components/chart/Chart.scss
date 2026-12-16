@@ -19,7 +19,7 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
     --chart-grid: var(--gray-200);
     --chart-line: var(--gray-500);
     --chart-area-top: var(--gray-500);
-    --chart-area-bottom: var(--gray-25);
+    --chart-area-bottom: var(--gray-50);
     --chart-marker: var(--gray-950);
 
     // gap between stacked bar segments
@@ -27,6 +27,7 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
     --chart-y-w: 1.5rem;
     --chart-group-gap: 2px;
     --chart-bar-gap: #{$bar-gap};
+    --chart-hbar-h: 12px;
 
     // hover marker sizing: one label row, and the gap between rows
     --chart-marker-row: 14px;
@@ -115,6 +116,12 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
         border-bottom-color: var(--chart-grid);
     }
 
+    // negative values: the axis is the solid zero line in the middle, not the plot's bottom edge.
+    // Must come after `&--xaxis &__plot`: both have the same specificity, so the later one wins.
+    &--negative &__plot {
+        border-bottom-color: transparent;
+    }
+
     &__canvas {
         position: absolute;
         top: var(--chart-top);
@@ -155,6 +162,12 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
                     transparent var(--dash) calc(var(--dash) + var(--gap)));
             transition: background-color 0.2s ease, bottom 0.3s ease;
         }
+    }
+
+    // the axis at zero: solid, unlike the dashed grid rows
+    &__grid &__zero {
+        -webkit-mask-image: none;
+        mask-image: none;
     }
 
     // bars: a column per data point, holding one segment per series
@@ -205,6 +218,21 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
         stroke-linejoin: round;
     }
 
+    // line hover: saturated at the hovered point, faded elsewhere (same idea as the bar levels)
+    &__lstop {
+        stop-color: var(--chart-line);
+        transition: stop-color 0.25s ease;
+
+        &--dim {
+            stop-color: var(--chart-bar-l4);
+        }
+
+        // not hovering: everything returns to the line color
+        &--idle {
+            stop-color: var(--chart-line);
+        }
+    }
+
     &__stop {
         &--top {
             stop-color: var(--chart-area-top);
@@ -213,7 +241,7 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
 
         &--bottom {
             stop-color: var(--chart-area-bottom);
-            stop-opacity: 0;
+            stop-opacity: 0.25;
         }
     }
 
@@ -256,7 +284,7 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
         align-items: center;
         min-height: var(--chart-marker-row);
         font-weight: 400;
-        font-size: 1rem;
+        font-size: 0.75rem;
         line-height: 1;
         white-space: nowrap;
     }
@@ -437,6 +465,121 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
         color: var(--chart-muted);
     }
 
+    // ---------- horizontal bar ----------
+    // fills use the same --chart-bar-l0..l4 tokens as bars and arcs
+    &__hbar {
+        flex: 1 1 auto;
+        min-height: 0;
+        display: flex;
+        align-items: center;
+    }
+
+    // top padding is always reserved for the marker (label row + 4px gap + 14px line + 6px padding)
+    &__hbar-plot {
+        position: relative;
+        width: 100%;
+        padding-top: calc(var(--chart-marker-row) + 24px);
+        touch-action: pan-y;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    &__hbar-track {
+        position: relative;
+        height: var(--chart-hbar-h);
+    }
+
+    // positioned by JS. It reaches up over the marker zone (the plot's top padding),
+    // so hovering above a bar counts as hovering the bar.
+    &__hbar-slot {
+        position: absolute;
+        top: calc(-1 * (var(--chart-marker-row) + 24px));
+        bottom: 0;
+        display: flex;
+        align-items: flex-end;
+    }
+
+    &__hbar-fill {
+        display: block;
+        flex: 1 1 auto;
+        height: var(--chart-hbar-h);
+        border-radius: 999px;
+        background-color: var(--chart-bar-l1);
+        transition: background-color 0.2s ease;
+
+        @for $i from 0 through 4 {
+            &--l#{$i} {
+                background-color: var(--chart-bar-l#{$i});
+            }
+        }
+
+        &--track {
+            background-color: var(--chart-grid);
+        }
+    }
+
+    // segmented: a row of thin ticks, coloured by the segment they fall in
+    &--segmented {
+        --chart-hbar-h: 44px;
+    }
+
+    &__hbar-ticks {
+        position: absolute;
+        inset-inline: 0;
+        bottom: 0;
+        height: var(--chart-hbar-h);
+        display: flex;
+        gap: 8px; // keep in sync with SEG_TICK_GAP in Chart.jsx
+        pointer-events: none;
+    }
+
+    &__hbar-tick {
+        flex: 1 1 0;
+        min-width: 0;
+        border-radius: 999px;
+        background-color: var(--chart-bar-l1);
+        transition: background-color 0.2s ease;
+
+        @for $i from 0 through 4 {
+            &--l#{$i} {
+                background-color: var(--chart-bar-l#{$i});
+            }
+        }
+
+        &--track {
+            background-color: var(--chart-grid);
+        }
+    }
+
+    // zero-width box at the bar's end: label and line are centred on it.
+    // The label's horizontal shift is computed in JS (no overlap, stays inside the track).
+    &__marker--end {
+        bottom: 100%;
+        width: 0;
+        transform: none;
+        align-items: center;
+    }
+
+    // the hbar sizes to its content instead of filling its parent
+    &--hbar {
+        height: auto;
+        min-height: 0;
+    }
+
+    // hbar markers only fade. Position must never animate: in rtl the marker's
+    // inset-inline-end resolves to `left`, which the base marker rules transition.
+    // The extra class makes this win over `.chart__marker--visible` and `--follow`.
+    &--hbar &__marker.chart__marker--end {
+        transition-property: opacity, filter;
+        transition-duration: 0.1s;
+        transition-timing-function: ease;
+    }
+
+    &--hbar &__marker-label {
+        transition: none;
+    }
+
     // legend (stacked)
     &__legend {
         flex: 0 0 auto;
@@ -487,6 +630,7 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
         &__col,
         &__bar,
         &__arc,
+        &__hbar-fill,
         &__grid i,
         &__canvas,
         &__axis,
@@ -496,7 +640,8 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
         &__canvas::before,
         &__marker,
         &__marker--visible,
-        &__marker--follow {
+        &__marker--follow,
+        &--hbar &__marker.chart__marker--end {
             transition: none;
         }
     }
