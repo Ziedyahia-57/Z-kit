@@ -79,9 +79,10 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
 
     display: flex;
     flex-direction: column;
+    flex: 1 1 auto;
     width: 100%;
     height: 100%;
-    min-height: 120px;
+    min-height: 0;
     color: var(--chart-text);
     font-family: 'Inter',
     system-ui,
@@ -108,25 +109,12 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
 
         // room above the canvas for the hover marker (rows + gaps + 4px gap + 14px line + 6px padding),
         // capped so a tiny chart never gives the whole plot to the marker
-        --chart-top: min(calc(var(--chart-marker-rows, 1) * var(--chart-marker-row) + (var(--chart-marker-rows, 1) - 1) * var(--chart-marker-row-gap) + 24px),
-                50%);
-    }
-
-    &--xaxis &__plot {
-        border-bottom-color: var(--chart-grid);
-    }
-
-    // negative values: the axis is the solid zero line in the middle, not the plot's bottom edge.
-    // Must come after `&--xaxis &__plot`: both have the same specificity, so the later one wins.
-    &--negative &__plot {
-        border-bottom-color: transparent;
+        --chart-top: 20px; // the data layer fills the whole plot
     }
 
     &__canvas {
         position: absolute;
-        top: var(--chart-top);
-        bottom: 0;
-        inset-inline: 0;
+        inset: 0; // was: top: var(--chart-top); bottom: 0; inset-inline: 0
         transition: inset-inline-start 0.3s ease;
         cursor: crosshair;
         touch-action: pan-y;
@@ -135,11 +123,38 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
         -webkit-tap-highlight-color: transparent;
     }
 
+    // x axis baseline: spans the canvas only, so it ends where it meets the y axis.
+    // With negatives the solid zero line does this job instead.
+    &__canvas::after {
+        content: '';
+        position: absolute;
+        bottom: -1px; // sits on the plot's 1px border
+        inset-inline: 0;
+        height: 1px;
+        background-color: var(--chart-grid);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.3s ease;
+    }
+
+    &--xaxis:not(&--negative) &__canvas::after {
+        opacity: 1;
+    }
+
     &--yaxis &__canvas {
         inset-inline-start: var(--chart-y-w);
     }
 
+    // the area values are drawn in: the canvas minus the room kept for the hover marker
+    &__data {
+        position: absolute;
+        top: var(--chart-top);
+        bottom: 0;
+        inset-inline: 0;
+    }
+
     // one dashed row per "nice" value, positioned from the bottom
+
     &__grid {
         position: absolute;
         inset: 0;
@@ -162,6 +177,22 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
                     transparent var(--dash) calc(var(--dash) + var(--gap)));
             transition: background-color 0.2s ease, bottom 0.3s ease;
         }
+    }
+
+    // the extra row and label fade in and out instead of snapping
+    &__grid &__grid-extra {
+        transition: opacity 0.2s ease, bottom 0.3s ease;
+    }
+
+    &__yaxis &__yaxis-extra {
+        transition: opacity 0.2s ease, bottom 0.3s ease;
+    }
+
+    // negative: reserve the same zone below the canvas, so the extra row fits there
+    // and the zero line stays centered
+    &--negative &__data,
+    &--negative &__yaxis {
+        bottom: var(--chart-top);
     }
 
     // the axis at zero: solid, unlike the dashed grid rows
@@ -216,6 +247,11 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
         stroke-width: 1.5px;
         stroke-linecap: round;
         stroke-linejoin: round;
+    }
+
+    // area fill hover: dims the base, lights up the part near the hovered point
+    &__fill {
+        transition: opacity 0.25s ease;
     }
 
     // line hover: saturated at the hovered point, faded elsewhere (same idea as the bar levels)
@@ -341,7 +377,7 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
         }
     }
 
-    &__canvas::before {
+    &__data::before {
         content: '';
         position: absolute;
         top: 0;
@@ -354,7 +390,7 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
         transition: opacity 0.3s ease;
     }
 
-    &--yaxis &__canvas::before {
+    &--yaxis &__data::before {
         opacity: 1;
     }
 
@@ -631,13 +667,14 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
         &__bar,
         &__arc,
         &__hbar-fill,
+        &__fill,
         &__grid i,
         &__canvas,
         &__axis,
         &__yaxis,
         &__yaxis small,
         &__plot,
-        &__canvas::before,
+        &__data::before,
         &__marker,
         &__marker--visible,
         &__marker--follow,

@@ -40,6 +40,7 @@ const buildScale = (data, targetRows = 4) => {
 const BAR_PUSH = 4; // px that neighbouring bars move away from the hovered bar
 const MAX_BAR_LEVEL = 4; // distance at which bars fall back to the base shade
 const IDLE_BAR_LEVEL = 1; // shade used when nothing is hovered (--color-500)
+const MIN_ROW_PX = 28; // minimum height of one grid row; shorter plots get fewer rows
 const MIN_LABEL_SPACING = 32; // px needed between x-axis labels
 
 // color wheel order; stacked series walk through it from `startColor`
@@ -716,23 +717,17 @@ const CartesianChart = ({
 }) => {
     const gradientId = useId();
     const canvasRef = useRef(null);
+    const dataRef = useRef(null); // inner layer: the canvas minus the marker headroom
     const [hovered, setHovered] = useState(null);
     const [width, setWidth] = useState(0);
+    const [height, setHeight] = useState(0);
+    const [topPx, setTopPx] = useState(0); // height of the marker zone above the canvas
     const rootRef = useRef(null);
     const [pinned, setPinned] = useState(false); // touch: marker stays until scroll / outside tap
     const rtl = useIsRtl(canvasRef);
 
     const isBar = chartType === 'bar';
     const filled = chartType === 'area';
-
-    // keep track of the plot width so x labels can thin out on small containers
-    useEffect(() => {
-        const el = canvasRef.current;
-        if (!el) return undefined;
-        const ro = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
-        ro.observe(el);
-        return () => ro.disconnect();
-    }, []);
 
     /* ----- series: always a list of equally long rows ----- */
     const rows = useMemo(() => {
@@ -797,10 +792,18 @@ const CartesianChart = ({
         return { extents: ext, highs: hi };
     }, [rows, tops, count, isBar, stacked]);
 
+    // how many grid rows fit: never more than 4, never tighter than MIN_ROW_PX.
+    // With negatives each half of the plot (above / below zero) gets its own rows.
+    const rowsFit = useMemo(() => {
+        if (height <= 0) return 4; // not measured yet
+        const room = hasNeg ? height / 2 : height;
+        return Math.max(1, Math.min(4, Math.floor(room / MIN_ROW_PX)));
+    }, [height, hasNeg]);
+
     // with negatives, leave ~10% of headroom so the extreme values never touch the plot's edges
     const { niceMax, ticks } = useMemo(
-        () => buildScale(hasNeg ? extents.map((v) => v * 1.1) : extents, hasNeg ? 2 : 4),
-        [extents, hasNeg]
+        () => buildScale(hasNeg ? extents.map((v) => v * 1.1) : extents, hasNeg ? Math.min(2, rowsFit) : rowsFit),
+        [extents, hasNeg, rowsFit]
     );
 
     // with negatives the scale runs from -niceMax to niceMax, so zero sits in the middle
@@ -808,6 +811,27 @@ const CartesianChart = ({
     const zero = hasNeg ? 50 : 0; // % from the bottom of the plot where the value 0 is
     const zeroY = 100 - zero; // the same, measured from the top (svg / marker y)
     const yOf = useCallback((v) => 100 - (zero + (v / span) * 100), [zero, span]);
+
+    // one extra row past the scale, filling the marker zone: the next step, faded
+    const extra = useMemo(() => {
+        const step = ticks[0];
+        if (!step || height <= 0 || topPx <= 0) return null;
+        // skip it if one step is taller than the zone, or it would run into the card header
+        if ((step / span) * height > topPx) return null;
+        const value = niceMax + step;
+        return { value, offset: (value / span) * 100 };
+    }, [ticks, span, height, topPx, niceMax]);
+    useEffect(() => {
+        const el = dataRef.current;
+        if (!el) return undefined;
+        const ro = new ResizeObserver(([entry]) => {
+            setWidth(entry.contentRect.width);
+            setHeight(entry.contentRect.height);
+            setTopPx(el.offsetTop); // headroom above the data, inside the canvas
+        });
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, []);
 
     const isHovering = hovered !== null && hovered < count;
 
@@ -983,7 +1007,7 @@ const CartesianChart = ({
     // centre of a marker; grouped bars offset it to the middle of their own bar
     const markerLeft = (k, p) => (isBar ? leftAt(markerIndex) : `${p.x}%`);
 
-    const LINE_GLOW_RADIUS = 18; // % of the plot width over which the highlight fades into the line color
+    const LINE_GLOW_RADIUS = 100; // % of the plot width over which the highlight fades into the line color
 
     /* ----- renderers ----- */
 
@@ -1066,6 +1090,8 @@ const CartesianChart = ({
                     const first = pts[0];
                     const last = pts[pts.length - 1];
                     const lineId = `${id}-line`;
+                    const maskId = `${id}-mask`;
+                    const area = `${line} L ${last.x} ${zeroY} L ${first.x} ${zeroY} Z`;
                     // markerIndex keeps its last value after the pointer leaves, so the glow fades out in place
                     const gx = xAt(Math.min(markerIndex, count - 1));
                     const stopAt = (v) => `${Math.min(100, Math.max(0, v))}%`;
@@ -1098,7 +1124,24 @@ const CartesianChart = ({
                                 </defs>
                             )}
                             {filled && pts.length > 1 && (
-                                <path d={`${line} L ${last.x} ${zeroY} L ${first.x} ${zeroY} Z`} fill={`url(#${id})`} />
+                                <>
+                                    <defs>
+                                        <linearGradient id={`${maskId}-g`} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="100" y2="0">
+                                            <stop stopColor="black" offset="0%" />
+                                            <stop stopColor="black" offset={stopAt(gx - LINE_GLOW_RADIUS)} />
+                                            <stop stopColor="white" offset={stopAt(gx)} />
+                                            <stop stopColor="black" offset={stopAt(gx + LINE_GLOW_RADIUS)} />
+                                            <stop stopColor="black" offset="100%" />
+                                        </linearGradient>
+                                        <mask id={maskId} maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100">
+                                            <rect x="0" y="0" width="100" height="100" fill={`url(#${maskId}-g)`} />
+                                        </mask>
+                                    </defs>
+                                    {/* base fill: dims while hovering */}
+                                    <path d={area} fill={`url(#${id})`} className="chart__fill" style={{ opacity: isHovering ? 0.75 : 1 }} />
+                                    {/* highlight: full strength around the hovered point */}
+                                    <path d={area} fill={`url(#${id})`} mask={`url(#${maskId})`} className="chart__fill" style={{ opacity: isHovering ? 1 : 0 }} />
+                                </>
                             )}
                             <path d={line} className="chart__line" vectorEffect="non-scaling-stroke" style={{ stroke: `url(#${lineId})` }} />
                         </g>
@@ -1121,54 +1164,69 @@ const CartesianChart = ({
                     onPointerLeave={handleLeave}
                     onPointerCancel={dismiss}
                 >
-                    <div className="chart__grid" aria-hidden="true">
-                        {hasNeg && <i className="chart__zero" style={{ bottom: `${zero}%` }} />}
-                        {ticks.map((t) => (
-                            <i key={t} style={{ bottom: `${zero + (t / span) * 100}%` }} />
-                        ))}
-                        {hasNeg &&
-                            ticks.map((t) => (
-                                <i key={`-${t}`} style={{ bottom: `${zero - (t / span) * 100}%` }} />
+                    <div ref={dataRef} className="chart__data">
+                        <div className="chart__grid" aria-hidden="true">
+                            {hasNeg && <i className="chart__zero" style={{ bottom: `${zero}%` }} />}
+                            {ticks.map((t) => (
+                                <i key={t} style={{ bottom: `${zero + (t / span) * 100}%` }} />
                             ))}
-                    </div>
+                            {hasNeg &&
+                                ticks.map((t) => (
+                                    <i key={`-${t}`} style={{ bottom: `${zero - (t / span) * 100}%` }} />
+                                ))}
+                            {extra && (
+                                <i
+                                    className="chart__grid-extra"
+                                    style={{ bottom: `${zero + extra.offset}%`, opacity: isHovering ? 0.25 : 0.5 }}
+                                />
+                            )}
+                            {hasNeg && extra && (
+                                <i
+                                    className="chart__grid-extra"
+                                    style={{ bottom: `${zero - extra.offset}%`, opacity: isHovering ? 0.25 : 0.5 }}
+                                />
+                            )}
+                        </div>
 
-                    {isBar ? renderBars() : renderCurves()}
+                        {isBar ? renderBars() : renderCurves()}
 
-                    {markers.map(({ k, p, value }) => {
-                        // bars: a negative bar keeps its marker above the axis
-                        const y = isBar ? Math.min(p.y, zeroY) : p.y;
-                        return (
+                        {markers.map(({ k, p, value }) => {
+                            // bars: a negative bar keeps its marker above the axis
+                            const y = isBar ? Math.min(p.y, zeroY) : p.y;
+                            return (
+                                <div
+                                    key={k}
+                                    className={markerClass}
+                                    style={{ left: markerLeft(k, p), bottom: `${100 - y}%` }}
+                                    aria-hidden="true"
+                                >
+                                    <small className="chart__marker-label">{formatValue(value, k)}</small>
+                                    <i className="chart__marker-line" />
+                                </div>
+                            );
+                        })}
+
+                        {curveMarker && (
                             <div
-                                key={k}
                                 className={markerClass}
-                                style={{ left: markerLeft(k, p), bottom: `${100 - y}%` }}
+                                style={{ left: curveMarker.left, bottom: `${100 - curveMarker.y}%` }}
                                 aria-hidden="true"
                             >
-                                <small className="chart__marker-label">{formatValue(value, k)}</small>
+                                <div className="chart__marker-values">
+                                    {curveMarker.items.reverse().map(({ k, value }) => (
+                                        <small key={k} className={`chart__marker-label chart__marker-item ${seriesColor(k)}`.trim()}>
+                                            <i className="chart__marker-dot" />
+                                            {formatValue(value, k)}
+                                        </small>
+                                    ))}
+                                </div>
                                 <i className="chart__marker-line" />
                             </div>
-                        );
-                    })}
-
-                    {curveMarker && (
-                        <div
-                            className={markerClass}
-                            style={{ left: curveMarker.left, bottom: `${100 - curveMarker.y}%` }}
-                            aria-hidden="true"
-                        >
-                            <div className="chart__marker-values">
-                                {curveMarker.items.reverse().map(({ k, value }) => (
-                                    <small key={k} className={`chart__marker-label chart__marker-item ${seriesColor(k)}`.trim()}>
-                                        <i className="chart__marker-dot" />
-                                        {formatValue(value, k)}
-                                    </small>
-                                ))}
-                            </div>
-                            <i className="chart__marker-line" />
-                        </div>
-                    )}
+                        )}
+                    </div>
                 </div>
                 <div className="chart__yaxis" aria-hidden="true">
+                    <small style={{ bottom: `${zero}%` }}>{formatYAxis(0)}</small>
                     {ticks.map((t) => (
                         <small key={t} style={{ bottom: `${zero + (t / span) * 100}%` }}>
                             {formatYAxis(t)}
@@ -1180,6 +1238,22 @@ const CartesianChart = ({
                                 {formatYAxis(-t)}
                             </small>
                         ))}
+                    {extra && (
+                        <small
+                            className="chart__yaxis-extra"
+                            style={{ bottom: `${zero + extra.offset}%`, opacity: isHovering ? 0.25 : 0.5 }}
+                        >
+                            {formatYAxis(extra.value)}
+                        </small>
+                    )}
+                    {hasNeg && extra && (
+                        <small
+                            className="chart__yaxis-extra"
+                            style={{ bottom: `${zero - extra.offset}%`, opacity: isHovering ? 0.25 : 0.5 }}
+                        >
+                            {formatYAxis(-extra.value)}
+                        </small>
+                    )}
                 </div>
             </div>
 
