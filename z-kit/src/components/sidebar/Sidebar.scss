@@ -1,0 +1,558 @@
+@use '../_tokens.scss';
+
+.sb {
+    --sb-bg: var(--gray-25);
+    --sb-fg: var(--gray-900);
+    --sb-muted: var(--gray-600);
+    --sb-border: var(--gray-100);
+    --sb-hover: var(--gray-50);
+    --sb-active: var(--gray-100);
+    --sb-focus: var(--blue-500);
+    --sb-shadow: 0 12px 40px rgba(0, 0, 0, 0.16);
+    --sb-ease: cubic-bezier(0.4, 0, 0.2, 1);
+
+    /* spacing tokens: every gap/padding below uses one of these two */
+    --sb-pad: 8px;
+    /* structural spacing: edges, header, footer, between blocks */
+    --sb-gap: 4px;
+    /* spacing between sibling items */
+}
+
+body[data-dark="true"] .sb {
+    --sb-bg: var(--gray-975);
+    --sb-fg: var(--gray-50);
+    --sb-muted: var(--gray-400);
+    --sb-border: var(--gray-900);
+    --sb-hover: var(--gray-950);
+    --sb-active: var(--gray-900);
+    --sb-shadow: 0 12px 40px rgba(0, 0, 0, 0.7);
+}
+
+/* ---------- root: reserves space in the page flow ---------- */
+.sb {
+    position: relative;
+    flex: none;
+    align-self: stretch;
+    min-height: 0;
+    width: var(--sb-layout-w);
+    z-index: 20;
+    color: var(--sb-fg);
+    font-size: 0.875rem;
+    box-sizing: border-box;
+    transition: width var(--sb-dur) var(--sb-ease);
+
+    .search .search-input {
+        height: 32px;
+        font-size: 0.875rem;
+    }
+}
+
+.sb *,
+.sb *::before,
+.sb *::after {
+    box-sizing: border-box;
+}
+
+/* ---------- panel: the visible sidebar, may be wider than the root (floating) ---------- */
+.sb__panel {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    z-index: 1;
+    width: var(--sb-panel-w);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--sb-bg);
+    border-inline-end: 1px solid var(--sb-border);
+    transition: width var(--sb-dur) var(--sb-ease), box-shadow var(--sb-dur) var(--sb-ease);
+}
+
+.sb__panel[data-floating='true'] {
+    box-shadow: var(--sb-shadow);
+}
+
+/* ---------- side: expand from the inline-end edge instead of the start ---------- */
+.sb[data-side='end'] {
+    order: 1;
+    /* lands after the main window even if it comes first in the DOM */
+}
+
+.sb[data-side='end'] .sb__panel {
+    inset-inline-start: auto;
+    inset-inline-end: 0;
+    border-inline-end: 0;
+    border-inline-start: 1px solid var(--sb-border);
+}
+
+.sb[data-side='end'] .sb__panel[data-visual='closed'] {
+    border-inline-start-color: transparent;
+}
+
+.sb[data-side='end'] .sb__hotzone {
+    inset-inline-start: auto;
+    inset-inline-end: 0;
+}
+
+/* fully hidden: out of the tab order and the accessibility tree once the animation ends */
+.sb__panel[data-visual='closed'] {
+    visibility: hidden;
+    border-inline-end-color: transparent;
+    transition: width var(--sb-dur) var(--sb-ease), visibility 0s linear var(--sb-dur);
+}
+
+.sb__hotzone {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    width: 10px;
+    z-index: 2;
+}
+
+.sb__backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    background: rgba(0, 0, 0, 0.4);
+    animation: sb-fade var(--sb-dur) var(--sb-ease);
+}
+
+@keyframes sb-fade {
+    from {
+        opacity: 0;
+    }
+}
+
+/* ---------- top (scrolls) / bottom (fixed) ---------- */
+.sb__scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: 0 var(--sb-pad);
+    scrollbar-width: thin;
+    scrollbar-color: var(--sb-border) transparent;
+    /* open: reserve the scrollbar's space so content never shifts when it appears */
+    scrollbar-gutter: stable;
+}
+
+/* icon rail / hidden: no scrollbar at all, so it can't push the icons off-centre.
+   The list still scrolls with wheel, touch and keyboard. */
+.sb[data-visual='partial'] .sb__scroll,
+.sb[data-visual='closed'] .sb__scroll {
+    scrollbar-width: none;
+    scrollbar-gutter: auto;
+
+    &::-webkit-scrollbar {
+        display: none;
+    }
+}
+
+.sb__footer {
+    flex: none;
+    padding: 0 var(--sb-pad) var(--sb-pad);
+    background: var(--sb-bg);
+}
+
+.sb__header {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: var(--sb-gap);
+    padding: var(--sb-pad) 0 var(--sb-gap);
+    background: var(--sb-bg);
+}
+
+/* ---------- icon buttons (toggle, collapsed search) ---------- */
+.sb__iconbtn,
+.sb__trigger {
+    display: block;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
+
+.sb__iconbtn:hover {
+    background: var(--sb-hover);
+}
+
+.sb__trigger {
+    display: inline-grid;
+    place-items: center;
+}
+
+/* ---------- search ---------- */
+.sb__search {
+    position: relative;
+    height: 32px;
+}
+
+.sb__searchfield {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    width: 100%;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 120ms var(--sb-ease), visibility 0s linear 120ms;
+}
+
+.sb__searchbtn {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    transition: opacity 120ms var(--sb-ease);
+}
+
+.sb[data-expanded='true'] .sb__searchfield {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 160ms var(--sb-ease) 80ms, visibility 0s;
+}
+
+.sb[data-expanded='true'] .sb__searchbtn {
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* ---------- groups ---------- */
+.sb__menu {
+    display: block;
+    padding-bottom: var(--sb-pad);
+}
+
+.sb__list,
+.sb__sublist {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.sb__list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sb-gap);
+}
+
+/* a group whose items were all filtered out by the search disappears entirely */
+.sb__group:has(> .sb__list:empty) {
+    display: none;
+}
+
+/* separator row: 8px of air above and below the 1px line */
+.sb__head {
+    position: relative;
+    height: 17px;
+}
+
+.sb__head--titled {
+    height: 32px;
+    margin-top: 1em;
+}
+
+.sb__title {
+    position: absolute;
+    inset-inline: var(--sb-pad);
+    /* start / end */
+    top: 50%;
+    transform: translateY(-50%);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 0.8125rem;
+    color: var(--sb-muted);
+    opacity: 0;
+    transition: opacity 120ms var(--sb-ease);
+}
+
+.sb__sep {
+    position: absolute;
+    inset: 50% var(--sb-gap) auto var(--sb-gap);
+    transform: translateY(-50%);
+    transition: opacity 120ms var(--sb-ease);
+}
+
+/* titled groups swap separator ⇄ title; untitled groups keep the separator */
+.sb__head--titled .sb__sep {
+    opacity: 1;
+}
+
+.sb[data-expanded='true'] .sb__head--titled .sb__title {
+    opacity: 1;
+    transition: opacity 160ms var(--sb-ease) 80ms;
+}
+
+.sb[data-expanded='true'] .sb__head--titled .sb__sep {
+    opacity: 0;
+}
+
+/* an untitled group at the very top of the menu needs no divider above it */
+.sb__menu>.sb__group--bare:first-child>.sb__head {
+    display: none;
+}
+
+/* ---------- items ---------- */
+.sb__item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 100%;
+    height: 32px;
+    margin-inline-end: var(--sb-gap);
+    /* reset UA button padding so <button> and <a> items line up */
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    text-decoration: none;
+    cursor: pointer;
+
+    &>:last-child {
+        margin-inline-end: var(--sb-gap);
+    }
+}
+
+.sb__item:hover {
+    background: var(--sb-hover);
+}
+
+.sb__item[data-active] {
+    background: var(--sb-active);
+}
+
+.sb__item:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.sb__iconbtn:focus-visible,
+.sb__trigger:focus-visible,
+.sb__item:focus-visible {
+    outline: 2px solid var(--sb-focus);
+    outline-offset: -2px;
+}
+
+.sb__icon {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+}
+
+.sb__icon svg {
+    width: 0.8rem;
+    height: 0.8rem;
+    stroke-width: 1.6;
+}
+
+.sb__label {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin-inline-start: calc(var(--sb-gap) * -1);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    opacity: 0;
+    transition: opacity 100ms var(--sb-ease);
+}
+
+.sb[data-expanded='true'] .sb__label,
+.sb[data-expanded='true'] .sb__badge,
+.sb[data-expanded='true'] .sb__chev {
+    opacity: 1;
+    transition: opacity 160ms var(--sb-ease) 80ms;
+}
+
+.sb__badge {
+    flex: none;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--sb-active);
+    font-size: 0.75rem;
+    color: var(--sb-muted);
+    opacity: 0;
+}
+
+.sb__chev {
+    flex: none;
+    color: var(--sb-muted);
+    opacity: 0;
+    transition: transform var(--sb-dur) var(--sb-ease), opacity 100ms var(--sb-ease);
+}
+
+.sb__chev[data-open] {
+    transform: rotate(180deg);
+}
+
+/* ---------- submenus (folders) ---------- */
+.sb__sub {
+    display: grid;
+    grid-template-rows: 0fr;
+    visibility: hidden;
+    transition: grid-template-rows var(--sb-dur) var(--sb-ease),
+        visibility 0s linear var(--sb-dur);
+}
+
+.sb__sub[data-open='true'] {
+    grid-template-rows: 1fr;
+    visibility: visible;
+    transition: grid-template-rows var(--sb-dur) var(--sb-ease), visibility 0s;
+}
+
+/* NOTE: no vertical margin/padding/border on the sublist itself. It is the grid item
+   of a 0fr row, and any vertical margin or padding sets a minimum height, which made
+   every folder row 8px taller (40px) even when collapsed. Vertical spacing lives on
+   the first/last <li> instead, where overflow: hidden clips it while collapsed. */
+.sb__sublist {
+    --sb-tree-r: 8px;
+    /* elbow radius */
+    min-height: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: var(--sb-gap);
+    margin-inline: 16px 0;
+    /* line sits under the centre of the folder icon */
+    padding-inline-start: var(--sb-pad);
+}
+
+.sb__sublist .sb__sublist {
+    margin-inline-start: var(--sb-pad);
+    /* nested folders have no icon, so tuck the line in */
+}
+
+.sb__sublist>.sb__li {
+    position: relative;
+}
+
+.sb__sublist>.sb__li:first-child {
+    margin-top: var(--sb-gap);
+}
+
+.sb__sublist>.sb__li:last-child {
+    margin-bottom: var(--sb-gap);
+}
+
+/* elbow: comes down from the folder (or the previous item) and bends into this item */
+.sb__sublist>.sb__li::before {
+    content: '';
+    position: absolute;
+    inset-inline-start: calc(var(--sb-pad) * -1);
+    top: calc(var(--sb-gap) * -1);
+    width: var(--sb-pad);
+    height: calc(16px + var(--sb-gap));
+    /* ends at the vertical centre of the 32px item */
+    border-inline-start: 1px solid var(--sb-border);
+    border-bottom: 1px solid var(--sb-border);
+    border-end-start-radius: var(--sb-tree-r);
+    pointer-events: none;
+}
+
+/* fork: when there is a next sibling the straight line keeps running the full height of
+   this item, and the elbow above branches off it. The last item has no ::after, so its
+   line simply ends in the elbow. */
+.sb__sublist>.sb__li:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    inset-inline-start: calc(var(--sb-pad) * -1);
+    top: calc(var(--sb-gap) * -1);
+    bottom: calc(var(--sb-gap) * -1);
+    border-inline-start: 1px solid var(--sb-border);
+    pointer-events: none;
+}
+
+/* same height as top-level items so rows keep one rhythm */
+.sb__item--sub {
+    height: 32px;
+    padding-inline-start: 10px;
+    font-size: 0.8125rem;
+}
+
+.sb__item--sub .sb__icon {
+    width: 30px;
+    height: 32px;
+    margin-inline-start: -10px;
+}
+
+.sb__item--sub .sb__icon svg {
+    width: 16px;
+    height: 16px;
+}
+
+.sb__item--sub .sb__label,
+.sb__item--sub .sb__icon+.sb__label {
+    margin-inline-start: 0;
+}
+
+/* ---------- resize handle ---------- */
+.sb__resizer {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    inset-inline-start: calc(var(--sb-panel-w) - 3px);
+    width: 6px;
+    z-index: 2;
+    cursor: col-resize;
+    touch-action: none;
+    transition: inset-inline-start var(--sb-dur) var(--sb-ease);
+}
+
+/* end side: the handle sits on the panel's start edge */
+.sb[data-side='end'] .sb__resizer {
+    inset-inline-start: auto;
+    inset-inline-end: calc(var(--sb-panel-w) - 3px);
+    transition: inset-inline-end var(--sb-dur) var(--sb-ease);
+}
+
+.sb__resizer::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    inset-inline-start: 2px;
+    width: 2px;
+    background: var(--sb-focus);
+    opacity: 0;
+    transition: opacity 120ms var(--sb-ease);
+}
+
+.sb__resizer:hover::after,
+.sb__resizer:focus-visible::after,
+.sb__resizer[data-active]::after {
+    opacity: 1;
+}
+
+.sb__resizer:focus-visible {
+    outline: none;
+}
+
+/* no easing while dragging: the sidebar should follow the pointer exactly */
+.sb[data-resizing],
+.sb[data-resizing] .sb__panel,
+.sb[data-resizing] .sb__resizer {
+    transition: none;
+}
+
+/* ---------- motion preferences ---------- */
+@media (prefers-reduced-motion: reduce) {
+
+    .sb,
+    .sb *,
+    .sb *::before,
+    .sb *::after {
+        transition-duration: 0.01ms !important;
+        transition-delay: 0s !important;
+        animation-duration: 0.01ms !important;
+    }
+}
