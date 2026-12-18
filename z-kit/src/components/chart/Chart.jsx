@@ -1,6 +1,33 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import './Chart.scss';
 
+/*
+ * Unified API. Every chart takes `series`, an array of:
+ *
+ *   {
+ *     name:   string            series name (passed to formatValue)
+ *     color:  string            palette name ('blue', 'red', ...) or any CSS color
+ *     data:   { x, y }[]        data points. cartesian: x = axis label, y = value.
+ *                               radial / hbar: y values are summed into one segment, x names it
+ *     type:   'bar'|'line'|'area'   per-series renderer (cartesian only, needs `mixed`)
+ *     dashed: boolean           dashed stroke (line series only)
+ *     stack:  string            stack group id (bar, hbar, area only)
+ *   }
+ *
+ * Rules
+ *  - `stack` affects bar, hbar and area. It is ignored for line, radial and heatmap.
+ *  - heatmap: each series is one row of cells, each data point one cell
+ *    (x = column label, y = intensity). `color` tints the whole grid (first series wins,
+ *    default orange); `type`, `dashed` and `stack` have no effect.
+ *  - Series with the same `stack` accumulate. Series without one stay unstacked.
+ *  - Any number of stack groups can coexist ('revenue', 'expenses', ...):
+ *      bar   -> each group (and each unstacked series) is its own bar, side by side
+ *      area  -> each group accumulates independently
+ *      hbar  -> each group (and each unstacked series) is its own row
+ *  - `type` overrides `chartType` per series only when `mixed` is true.
+ *  - `dashed` only applies to line series.
+ */
+
 /* ---------- helpers ---------- */
 
 // Smooth curve through points (Catmull-Rom -> cubic bezier)
@@ -20,19 +47,19 @@ const buildSmoothPath = (points, t = 0.18) => { // t: tension, 0 = straight line
 
 // Picks a "nice" step (1, 2, 2.5, 5 x 10^n) so grid rows land on round values
 const niceStep = (rawStep) => {
-    const exp = Math.floor(Math.log10(rawStep)); // exponent of 10^n
-    const base = 10 ** exp; // 1, 10, 100, ...
-    const f = rawStep / base; // fraction of the base
-    const nice = f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10; // 1, 2, 2.5, 5, 10
-    return nice * base; // scale back up to the original magnitude
+    const exp = Math.floor(Math.log10(rawStep));
+    const base = 10 ** exp;
+    const f = rawStep / base;
+    const nice = f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10;
+    return nice * base;
 };
 
 // Grid rows + the top of the scale, derived from the data
-const buildScale = (data, targetRows = 4) => {
+const buildScale = (data, targetRows = 4, headroom = 0) => {
     const maxVal = Math.max(...data, 0);
     if (maxVal <= 0) return { niceMax: 1, ticks: [1] };
     const step = niceStep(maxVal / targetRows);
-    const count = Math.ceil(maxVal / step - 1e-9);
+    const count = Math.ceil(maxVal / step - 1e-9) + headroom; // headroom: whole extra rows above the data
     const ticks = Array.from({ length: count }, (_, i) => +(step * (i + 1)).toFixed(10));
     return { niceMax: ticks[ticks.length - 1], ticks };
 };
@@ -43,26 +70,74 @@ const IDLE_BAR_LEVEL = 1; // shade used when nothing is hovered (--color-500)
 const MIN_ROW_PX = 28; // minimum height of one grid row; shorter plots get fewer rows
 const MIN_LABEL_SPACING = 32; // px needed between x-axis labels
 
-// color wheel order; stacked series walk through it from `startColor`
+// color wheel order; unnamed series walk through it starting at blue
 const COLOR_WHEEL = ['pink', 'purple', 'blue', 'lightblue', 'green', 'lime', 'yellow', 'orange', 'red'];
+const PALETTE = ['gray', ...COLOR_WHEEL];
+const CARTESIAN_TYPES = ['bar', 'line', 'area'];
 
 // stable references so default props don't retrigger effects on every render
 const EMPTY = [];
 const NO_POINTS = [];
 
-// class name that picks the color of series `k`
-const seriesColorClass = (k, startColor, multi) => {
-    const start = startColor ?? (multi ? 'blue' : undefined);
-    if (!start) return '';
-    let name;
-    if (start === 'gray') {
-        name = k === 0 ? 'gray' : COLOR_WHEEL[(k - 1) % COLOR_WHEEL.length];
-    } else {
-        const i = COLOR_WHEEL.indexOf(start);
-        name = i === -1 ? null : COLOR_WHEEL[(i + k) % COLOR_WHEEL.length];
-    }
-    return name ? `chart__series--${name}` : '';
+/* ---------- series API ---------- */
+
+const normalizeSeries = (input) =>
+    (Array.isArray(input) ? input : []).map((s, k) => ({
+        name: s?.name ?? `Series ${k + 1}`,
+        color: s?.color,
+        data: (Array.isArray(s?.data) ? s.data : []).map((p, i) =>
+            p !== null && typeof p === 'object'
+                ? { x: p.x ?? i, y: Number(p.y) || 0 }
+                : { x: i, y: Number(p) || 0 } // a bare number is accepted too
+        ),
+        type: s?.type,
+        dashed: Boolean(s?.dashed),
+        stack: s?.stack === '' || s?.stack == null ? undefined : s.stack,
+    }));
+
+// Stories and apps often pass a fresh array on every render. Keying on the content
+// keeps the normalized series (and everything derived from it) referentially stable.
+const useNormalizedSeries = (input) => {
+    const key = JSON.stringify(input ?? EMPTY);
+    return useMemo(() => normalizeSeries(JSON.parse(key)), [key]);
 };
+
+const sumOf = (points) => points.reduce((a, p) => a + (Number(p.y) || 0), 0);
+
+const mixColor = (c, pct) => `color-mix(in srgb, ${c} ${pct}%, transparent)`;
+
+// -> { className, style } that selects the color of series `k`.
+// A palette name uses the scss classes (light + dark theme aware).
+// Any other string is treated as a CSS color and feeds the same custom properties.
+// No color: gray when alone, the color wheel (from blue) when there are several.
+const resolveColor = (color, k, multi) => {
+    if (color === 'gray') return { className: '', style: undefined };
+    if (color && PALETTE.includes(color)) return { className: `chart__series--${color}`, style: undefined };
+    if (color) {
+        return {
+            className: '',
+            style: {
+                '--chart-bar-l0': color,
+                '--chart-bar-l1': mixColor(color, 80),
+                '--chart-bar-l2': mixColor(color, 60),
+                '--chart-bar-l3': mixColor(color, 40),
+                '--chart-bar-l4': mixColor(color, 25),
+                '--chart-line': color,
+                '--chart-area-top': color,
+                '--chart-area-bottom': mixColor(color, 20),
+                '--chart-heat-1': mixColor(color, 35),
+                '--chart-heat-2': mixColor(color, 55),
+                '--chart-heat-3': mixColor(color, 78),
+                '--chart-heat-4': color,
+            },
+        };
+    }
+    if (!multi) return { className: '', style: undefined };
+    const i = COLOR_WHEEL.indexOf('blue');
+    return { className: `chart__series--${COLOR_WHEEL[(i + k) % COLOR_WHEEL.length]}`, style: undefined };
+};
+
+/* ---------- hooks ---------- */
 
 // Animates between sets of series points (x and y in %). When a series gets
 // more/fewer points, the nearest previous point is used as the starting position;
@@ -121,8 +196,48 @@ const useTweenedPoints = (target, resetKey, duration = 300) => {
     return [keyRef.current !== resetKey ? target : current, animating];
 };
 
-// true when `direction: rtl` applies to the chart. The direction can be set on any
-// ancestor (html, body, a wrapper with a class), so all of them are observed.
+// Animates an array of numbers. Arrays of different length are padded with 0,
+// so segments that appear grow from nothing and removed ones shrink away.
+// Depends on the values, not the array identity, so a parent re-rendering
+// with an equal array doesn't restart the animation.
+const useTweenedNumbers = (target, duration = 400) => {
+    const [current, setCurrent] = useState(target);
+    const currentRef = useRef(target);
+    const targetRef = useRef(target);
+    targetRef.current = target;
+    const key = target.join(',');
+
+    useEffect(() => {
+        const to = targetRef.current;
+        const len = Math.max(currentRef.current.length, to.length);
+        const pad = (arr) => Array.from({ length: len }, (_, i) => arr[i] ?? 0);
+        const from = pad(currentRef.current);
+        const end = pad(to);
+        const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+        if (reduced || from.every((v, i) => v === end[i])) {
+            currentRef.current = to;
+            setCurrent((prev) => (prev.join(',') === to.join(',') ? prev : to));
+            return undefined;
+        }
+
+        let raf;
+        const start = performance.now();
+        const tick = (now) => {
+            const t = Math.min((now - start) / duration, 1);
+            const e = 1 - (1 - t) ** 3; // ease-out cubic
+            const next = t < 1 ? from.map((v, i) => v + (end[i] - v) * e) : to;
+            currentRef.current = next;
+            setCurrent(next);
+            if (t < 1) raf = requestAnimationFrame(tick);
+        };
+        raf = requestAnimationFrame(tick);
+        return () => cancelAnimationFrame(raf);
+    }, [key, duration]);
+
+    return current;
+};
+
 // true when `direction: rtl` applies to the chart. The direction can be set on any
 // ancestor (html, body, a wrapper with a class), so all of them are observed.
 const useIsRtl = (ref) => {
@@ -141,6 +256,22 @@ const useIsRtl = (ref) => {
     }, [ref]);
 
     return rtl;
+};
+
+// touch: a pinned marker is dismissed by scrolling or tapping outside the chart
+const usePinnedDismiss = (rootRef, pinned, dismiss) => {
+    useEffect(() => {
+        if (!pinned) return undefined;
+        const onOutside = (e) => {
+            if (!rootRef.current?.contains(e.target)) dismiss();
+        };
+        document.addEventListener('pointerdown', onOutside, true);
+        window.addEventListener('scroll', dismiss, { capture: true, passive: true });
+        return () => {
+            document.removeEventListener('pointerdown', onOutside, true);
+            window.removeEventListener('scroll', dismiss, { capture: true });
+        };
+    }, [pinned, dismiss, rootRef]);
 };
 
 /* ---------- radial ---------- */
@@ -189,68 +320,24 @@ const wedgePath = (a0, a1) => {
     return `M 0 0 L ${x1} ${y1} A ${RING_OUT} ${RING_OUT} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x2} ${y2} Z`;
 };
 
-// Animates an array of numbers. Arrays of different length are padded with 0,
-// so segments that appear grow from nothing and removed ones shrink away.
-// Depends on the values, not the array identity, so a parent re-rendering
-// with an equal array doesn't restart the animation.
-const useTweenedNumbers = (target, duration = 400) => {
-    const [current, setCurrent] = useState(target);
-    const currentRef = useRef(target);
-    const targetRef = useRef(target);
-    targetRef.current = target;
-    const key = target.join(',');
-
-    useEffect(() => {
-        const to = targetRef.current;
-        const len = Math.max(currentRef.current.length, to.length);
-        const pad = (arr) => Array.from({ length: len }, (_, i) => arr[i] ?? 0);
-        const from = pad(currentRef.current);
-        const end = pad(to);
-        const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
-        if (reduced || from.every((v, i) => v === end[i])) {
-            currentRef.current = to;
-            setCurrent((prev) => (prev.join(',') === to.join(',') ? prev : to));
-            return undefined;
-        }
-
-        let raf;
-        const start = performance.now();
-        const tick = (now) => {
-            const t = Math.min((now - start) / duration, 1);
-            const e = 1 - (1 - t) ** 3; // ease-out cubic
-            const next = t < 1 ? from.map((v, i) => v + (end[i] - v) * e) : to;
-            currentRef.current = next;
-            setCurrent(next);
-            if (t < 1) raf = requestAnimationFrame(tick);
-        };
-        raf = requestAnimationFrame(tick);
-        return () => cancelAnimationFrame(raf);
-    }, [key, duration]);
-
-    return current;
-};
-
+// Each series becomes one segment (its data is summed). One series = one plain arc.
+// `stack`, `type` and `dashed` have no effect here.
 const RadialChart = ({
-    data = EMPTY, // number | number[]  (stacked: one number per segment)
-    stacked = false,
+    series: seriesProp = EMPTY,
     segmented = false, // thin radial ticks instead of continuous arcs
-    startColor,
     max, // value that fills the whole arc (defaults to the total)
     centerLabel, // small text under the number, e.g. "Visitors"
-    formatValue = (v) => String(v),
+    formatValue = (v) => String(v), // (value, hoveredSeriesIndex | undefined, series | undefined)
     className = '',
 }) => {
     const rootRef = useRef(null);
     const [hovered, setHovered] = useState(null);
     const [pinned, setPinned] = useState(false);
 
-    const values = useMemo(() => {
-        const list = Array.isArray(data) ? data : [data];
-        const flat = list.map((v) => (Array.isArray(v) ? v.reduce((a, b) => a + b, 0) : v));
-        const clean = flat.map((v) => Math.max(0, Number(v) || 0));
-        return stacked ? clean : clean.slice(0, 1);
-    }, [data, stacked]);
+    const series = useNormalizedSeries(seriesProp);
+    const multi = series.length > 1;
+    const values = useMemo(() => series.map((s) => Math.max(0, sumOf(s.data))), [series]);
+    const colors = useMemo(() => series.map((s, k) => resolveColor(s.color, k, multi)), [series, multi]);
 
     const total = values.reduce((a, b) => a + b, 0);
     const scale = Math.max(max ?? total, total) || 1;
@@ -280,8 +367,7 @@ const RadialChart = ({
         return { segments: out, track: rest };
     }, [animated, sweep]);
 
-    const seriesColor = (k) => seriesColorClass(k, startColor, stacked);
-    const isHovering = stacked && hovered !== null && values[hovered] > 0;
+    const isHovering = multi && hovered !== null && values[hovered] > 0;
     const level = (k) => (isHovering ? (k === hovered ? 0 : MAX_BAR_LEVEL) : IDLE_BAR_LEVEL);
     const center = isHovering ? values[hovered] : total;
     // the center number rolls to its new value instead of jumping
@@ -312,20 +398,7 @@ const RadialChart = ({
         setHovered(null);
         setPinned(false);
     }, []);
-
-    // touch: dismissed by scrolling or tapping outside
-    useEffect(() => {
-        if (!pinned) return undefined;
-        const onOutside = (e) => {
-            if (!rootRef.current?.contains(e.target)) dismiss();
-        };
-        document.addEventListener('pointerdown', onOutside, true);
-        window.addEventListener('scroll', dismiss, { capture: true, passive: true });
-        return () => {
-            document.removeEventListener('pointerdown', onOutside, true);
-            window.removeEventListener('scroll', dismiss, { capture: true });
-        };
-    }, [pinned, dismiss]);
+    usePinnedDismiss(rootRef, pinned, dismiss);
 
     return (
         <div ref={rootRef} className={`chart chart--radial ${className}`.trim()}>
@@ -340,8 +413,8 @@ const RadialChart = ({
                                 strokeLinejoin="round"
                             />
                         )}
-                        <g onPointerLeave={stacked ? leave : undefined}>
-                            {stacked &&
+                        <g onPointerLeave={multi ? leave : undefined}>
+                            {multi &&
                                 segments.map(({ k, a0, a1 }) => (
                                     <path
                                         key={`cone-${k}`}
@@ -362,10 +435,11 @@ const RadialChart = ({
                                         strokeWidth={TICK_W}
                                         strokeLinecap="round"
                                         pointerEvents="none" // the cones underneath handle hover
+                                        style={k === null ? undefined : colors[k]?.style}
                                         className={
                                             k === null
                                                 ? 'chart__arc chart__arc--track'
-                                                : `chart__arc chart__arc--l${level(k)} ${seriesColor(k)}`.trim()
+                                                : `chart__arc chart__arc--l${level(k)} ${colors[k]?.className ?? ''}`.trim()
                                         }
                                     />
                                 ))
@@ -374,11 +448,12 @@ const RadialChart = ({
                                         <path
                                             key={k}
                                             d={d}
-                                            className={`chart__arc chart__arc--l${level(k)} ${seriesColor(k)}`.trim()}
+                                            className={`chart__arc chart__arc--l${level(k)} ${colors[k]?.className ?? ''}`.trim()}
+                                            style={colors[k]?.style}
                                             strokeWidth={CORNER * 2}
                                             strokeLinejoin="round"
-                                            onPointerEnter={stacked ? show(k) : undefined}
-                                            onPointerDown={stacked ? show(k) : undefined}
+                                            onPointerEnter={multi ? show(k) : undefined}
+                                            onPointerDown={multi ? show(k) : undefined}
                                         />
                                     )
                                 )}
@@ -387,9 +462,13 @@ const RadialChart = ({
 
                     <div className="chart__radial-center">
                         <strong className="chart__radial-value">
-                            {formatValue(rolled, isHovering ? hovered : undefined)}
+                            {formatValue(rolled, isHovering ? hovered : undefined, isHovering ? series[hovered] : undefined)}
                         </strong>
-                        {centerLabel && <small className="chart__radial-label">{centerLabel}</small>}
+                        {(isHovering ? String(series[hovered].data[0]?.x ?? series[hovered].name) : centerLabel) && (
+                            <small className="chart__radial-label">
+                                {isHovering ? String(series[hovered].data[0]?.x ?? series[hovered].name) : centerLabel}
+                            </small>
+                        )}
                     </div>
                 </div>
             </div>
@@ -402,22 +481,6 @@ const RadialChart = ({
 const LABEL_GAP = 6; // px kept between neighbouring marker labels
 const SEG_TICK_W = 5; // px, target width of a tick in `segmented`
 const SEG_TICK_GAP = 8; // px between ticks (keep in sync with the scss)
-
-// touch: a pinned marker is dismissed by scrolling or tapping outside the chart
-const usePinnedDismiss = (rootRef, pinned, dismiss) => {
-    useEffect(() => {
-        if (!pinned) return undefined;
-        const onOutside = (e) => {
-            if (!rootRef.current?.contains(e.target)) dismiss();
-        };
-        document.addEventListener('pointerdown', onOutside, true);
-        window.addEventListener('scroll', dismiss, { capture: true, passive: true });
-        return () => {
-            document.removeEventListener('pointerdown', onOutside, true);
-            window.removeEventListener('scroll', dismiss, { capture: true });
-        };
-    }, [pinned, dismiss, rootRef]);
-};
 
 // Places marker labels inside [0, W] without overlapping. items: [{ k, x, w, size }] in
 // visual px (x = where the marker line is). Returns Map(k -> px shift for the label).
@@ -439,14 +502,12 @@ const layoutLabels = (items, W) => {
     return new Map(list.map((i, n) => [i.k, left[n] + i.w / 2 - i.x]));
 };
 
-const HBarChart = ({
-    data = EMPTY, // number | number[]  (stacked: one number per segment)
-    stacked = false,
-    segmented = false, // thin vertical ticks instead of continuous pills
-    startColor,
+// One bar made of the segments in `items` ([{ s: series, color }]).
+const HBarRow = ({
+    items,
+    segmented = false,
     max, // value that fills the whole bar (defaults to the total)
-    formatValue = (v, k, percent) => `${Math.round(percent)}%`, // (value, segmentIndex, percentOfScale)
-    className = '',
+    formatValue = (v, k, percent) => `${Math.round(percent)}%`, // (value, segmentIndex, percentOfScale, series)
 }) => {
     const rootRef = useRef(null);
     const trackRef = useRef(null);
@@ -458,12 +519,9 @@ const HBarChart = ({
     const [metrics, setMetrics] = useState({ W: 0, segGap: 0, widths: {} });
     const rtl = useIsRtl(rootRef);
 
-    const values = useMemo(() => {
-        const list = Array.isArray(data) ? data : [data];
-        const flat = list.map((v) => (Array.isArray(v) ? v.reduce((a, b) => a + b, 0) : v));
-        const clean = flat.map((v) => Math.max(0, Number(v) || 0));
-        return stacked ? clean : clean.slice(0, 1);
-    }, [data, stacked]);
+    const stacked = items.length > 1;
+    const valuesKey = items.map((i) => sumOf(i.s.data)).join(',');
+    const values = useMemo(() => valuesKey.split(',').map((v) => Math.max(0, Number(v) || 0)), [valuesKey]);
 
     const total = values.reduce((a, b) => a + b, 0);
     const scale = Math.max(max ?? total, total) || 1;
@@ -517,9 +575,10 @@ const HBarChart = ({
         [rtl]
     );
 
-    const seriesColor = (k) => seriesColorClass(k, startColor, stacked);
     const isHovering = stacked && hovered !== null && values[hovered] > 0;
     const level = (k) => (isHovering ? (k === hovered ? 0 : MAX_BAR_LEVEL) : IDLE_BAR_LEVEL);
+    const colorClass = (k) => items[k]?.color.className ?? '';
+    const colorStyle = (k) => items[k]?.color.style;
 
     const move = (e) => {
         if (!stacked) return;
@@ -584,7 +643,7 @@ const HBarChart = ({
     const percentOf = (k) => (values[k] / scale) * 100;
 
     // markers that exist, and the ones allowed to show right now
-    const markerSegs = segments.filter((s) => s.k < values.length && (stacked || s.k === 0));
+    const markerSegs = segments.filter((s) => s.k < values.length);
     // all markers show at rest; while a segment is hovered, only its marker stays
     const wanted = (k) => !stacked || !isHovering || hovered === k;
 
@@ -616,10 +675,7 @@ const HBarChart = ({
         : EMPTY;
 
     return (
-        <div
-            ref={rootRef}
-            className={`chart chart--hbar ${segmented ? 'chart--segmented' : ''} ${className}`.trim()}
-        >
+        <div ref={rootRef} className={`chart chart--hbar ${segmented ? 'chart--segmented' : ''}`.trim()}>
             <div className="chart__hbar">
                 <div className="chart__hbar-plot">
                     <div
@@ -634,10 +690,11 @@ const HBarChart = ({
                                 {ticks.map(({ i, k }) => (
                                     <i
                                         key={i}
+                                        style={k === null ? undefined : colorStyle(k)}
                                         className={
                                             k === null
                                                 ? 'chart__hbar-tick chart__hbar-tick--track'
-                                                : `chart__hbar-tick chart__hbar-tick--l${level(k)} ${seriesColor(k)}`.trim()
+                                                : `chart__hbar-tick chart__hbar-tick--l${level(k)} ${colorClass(k)}`.trim()
                                         }
                                     />
                                 ))}
@@ -656,8 +713,8 @@ const HBarChart = ({
                             <span key={s.k} className="chart__hbar-slot" style={slotStyle(s)}>
                                 {!segmented && (
                                     <i
-                                        className={`chart__hbar-fill chart__hbar-fill--l${level(s.k)} ${seriesColor(s.k)}`.trim()}
-                                        style={fillStyle(s)}
+                                        className={`chart__hbar-fill chart__hbar-fill--l${level(s.k)} ${colorClass(s.k)}`.trim()}
+                                        style={{ ...fillStyle(s), ...colorStyle(s.k) }}
                                     />
                                 )}
                             </span>
@@ -686,7 +743,7 @@ const HBarChart = ({
                                         className="chart__marker-label"
                                         style={{ transform: `translateX(${shift ?? 0}px)` }}
                                     >
-                                        {formatValue(values[s.k], s.k, percentOf(s.k))}
+                                        {formatValue(values[s.k], s.k, percentOf(s.k), items[s.k]?.s)}
                                     </small>
                                     <i className="chart__marker-line" />
                                 </div>
@@ -699,18 +756,53 @@ const HBarChart = ({
     );
 };
 
+// Series that share a `stack` id become one bar; series without one get a bar each.
+// Several stack groups produce several rows.
+const HBarChart = ({ series: seriesProp = EMPTY, segmented = false, max, formatValue, className = '' }) => {
+    const series = useNormalizedSeries(seriesProp);
+    const multi = series.length > 1;
+
+    const rows = useMemo(() => {
+        const list = [];
+        const byStack = new Map();
+        series.forEach((s, k) => {
+            const item = { s, color: resolveColor(s.color, k, multi) };
+            if (s.stack === undefined) {
+                list.push([item]);
+                return;
+            }
+            let row = byStack.get(s.stack);
+            if (!row) {
+                row = [];
+                byStack.set(s.stack, row);
+                list.push(row);
+            }
+            row.push(item);
+        });
+        return list;
+    }, [series, multi]);
+
+    return (
+        <div className={`chart__hbar-rows ${className}`.trim()}>
+            {rows.map((items, r) => (
+                <HBarRow key={r} items={items} segmented={segmented} max={max} formatValue={formatValue} />
+            ))}
+        </div>
+    );
+};
+
 /* ---------- bar / area / line ---------- */
 
 const CartesianChart = ({
-    chartType = 'bar', // 'bar' | 'area' | 'line'
-    data = EMPTY, // number[] (or number[][] when `stacked`, first series = bottom of the stack)
-    labels, // optional x-axis labels, one per data point (defaults to the index)
+    chartType = 'bar', // default renderer: 'bar' | 'area' | 'line'
+    series: seriesProp = EMPTY,
+    mixed = false, // let each series pick its own `type`
     smooth = true, // line / area: curved segments (false = straight lines)
-    stacked = false, // stack multiple series on top of each other
-    series, // how many series to show (defaults to all of `data`)
-    startColor,
-    formatValue = (v) => String(v), // formats the hover value: (value, seriesIndex)
-    formatYAxis = formatValue, // formats the y-axis labels (defaults to formatValue)
+    headroom = 1, // extra grid rows above the data, so the hover marker clears the card title
+    showGrid = true, // dashed grid rows (the zero line of charts with negatives always stays)
+    showCursor = true, // vertical guide from the hovered point down to the x axis
+    formatValue = (v) => String(v), // formats the hover value: (value, seriesIndex, series)
+    formatYAxis = (v) => formatValue(v), // formats the y-axis labels
     showXAxis = true,
     showYAxis = false,
     className = '',
@@ -718,32 +810,37 @@ const CartesianChart = ({
     const gradientId = useId();
     const canvasRef = useRef(null);
     const dataRef = useRef(null); // inner layer: the canvas minus the marker headroom
+    const rootRef = useRef(null);
     const [hovered, setHovered] = useState(null);
     const [width, setWidth] = useState(0);
     const [height, setHeight] = useState(0);
     const [topPx, setTopPx] = useState(0); // height of the marker zone above the canvas
-    const rootRef = useRef(null);
     const [pinned, setPinned] = useState(false); // touch: marker stays until scroll / outside tap
     const rtl = useIsRtl(canvasRef);
 
-    const isBar = chartType === 'bar';
-    const filled = chartType === 'area';
+    /* ----- series: normalized, with a renderer per series ----- */
+    const series = useNormalizedSeries(seriesProp);
+    const seriesCount = series.length;
+    const multi = seriesCount > 1;
 
-    /* ----- series: always a list of equally long rows ----- */
+    const types = useMemo(
+        () => series.map((s) => (mixed && CARTESIAN_TYPES.includes(s.type) ? s.type : chartType)),
+        [series, mixed, chartType]
+    );
+    const hasBars = types.includes('bar');
+    const hasCurves = types.some((t) => t !== 'bar');
+    const colors = useMemo(() => series.map((s, k) => resolveColor(s.color, k, multi)), [series, multi]);
+
+    // equally long rows of numbers
     const rows = useMemo(() => {
-        const nested = Array.isArray(data[0]);
-        let list = nested ? data : [data];
-        if (series != null) list = list.slice(0, Math.max(1, series));
-        const length = Math.max(0, ...list.map((s) => s.length));
-        return list.map((s) => Array.from({ length }, (_, i) => s[i] ?? 0));
-    }, [data, series]);
-
+        const length = Math.max(0, ...series.map((s) => s.data.length));
+        return series.map((s) => Array.from({ length }, (_, i) => s.data[i]?.y ?? 0));
+    }, [series]);
     const count = rows[0]?.length ?? 0;
-    const seriesCount = rows.length;
 
     // bars: per-column width weight (1 = normal). New columns grow from 0, removed ones shrink to 0.
-    const weights = useTweenedNumbers(isBar ? Array.from({ length: count }, () => 1) : EMPTY, 300);
-    const colCount = isBar ? Math.max(count, weights.length) : count;
+    const weights = useTweenedNumbers(hasBars ? Array.from({ length: count }, () => 1) : EMPTY, 300);
+    const colCount = hasBars ? Math.max(count, weights.length) : count;
     const colW = Array.from({ length: colCount }, (_, i) => weights[i] ?? 0);
 
     // removed columns keep their last values while they shrink away
@@ -756,41 +853,63 @@ const CartesianChart = ({
     // any value below zero? then the x axis moves to the middle of the plot
     const hasNeg = useMemo(() => rows.some((r) => r.some((v) => v < 0)), [rows]);
 
-    // curves with negative values are layered, not stacked: a running total of mixed signs
-    // makes the series cross and cover each other. Stacked bars split by sign instead.
-    const stackData = stacked && !(hasNeg && !isBar);
+    // Bars: every stack group is one slot, and every unstacked bar series is a slot of its own.
+    // Slots sit side by side inside a column; the members of a slot stack on top of each other.
+    const barSlots = useMemo(() => {
+        const slots = [];
+        const byStack = new Map();
+        series.forEach((s, k) => {
+            if (types[k] !== 'bar') return;
+            if (s.stack === undefined) {
+                slots.push({ members: [k] });
+                return;
+            }
+            let slot = byStack.get(s.stack);
+            if (!slot) {
+                slot = { members: [] };
+                byStack.set(s.stack, slot);
+                slots.push(slot);
+            }
+            slot.members.push(k);
+        });
+        return slots;
+    }, [series, types]);
 
-    // where each series ends at point i: running totals when stacked, its own value when layered
-    const tops = useMemo(() => {
-        if (!stackData) return rows;
-        const running = new Array(count).fill(0);
-        return rows.map((row) => row.map((v, i) => (running[i] += v)));
-    }, [rows, count, stackData]);
-
-    // per index: how far the data reaches from zero (drives the scale),
-    // and how high it reaches above zero (where the marker goes)
-    const { extents, highs } = useMemo(() => {
+    // tops: where each curve series ends at point i. Area series of one stack group accumulate
+    // (running total per group); everything else uses its own value. With negatives, areas are
+    // layered instead, because a running total of mixed signs makes the series cross and cover each other.
+    // extents: how far the data reaches from zero (drives the scale).
+    // highs: how high the bars reach above zero (where the marker goes).
+    const { tops, extents, highs } = useMemo(() => {
+        const running = new Map();
+        const t = rows.map((row, k) => {
+            const key = series[k].stack;
+            if (types[k] !== 'area' || key === undefined || hasNeg) return row;
+            const acc = running.get(key) ?? new Array(count).fill(0);
+            running.set(key, acc);
+            return row.map((v, i) => (acc[i] += v));
+        });
         const ext = new Array(count).fill(0);
         const hi = new Array(count).fill(0);
         for (let i = 0; i < count; i++) {
-            if (isBar && stacked) {
+            series.forEach((_, k) => {
+                if (types[k] !== 'bar') ext[i] = Math.max(ext[i], Math.abs(t[k][i]));
+            });
+            barSlots.forEach(({ members }) => {
                 // positive and negative segments stack separately
                 let pos = 0;
                 let neg = 0;
-                rows.forEach((r) => {
-                    if (r[i] >= 0) pos += r[i];
-                    else neg -= r[i];
+                members.forEach((k) => {
+                    const v = rows[k][i];
+                    if (v >= 0) pos += v;
+                    else neg -= v;
                 });
-                ext[i] = Math.max(pos, neg);
-                hi[i] = pos;
-            } else {
-                const vals = tops.map((t) => t[i]);
-                ext[i] = Math.max(0, ...vals.map(Math.abs));
-                hi[i] = Math.max(0, ...vals);
-            }
+                ext[i] = Math.max(ext[i], pos, neg);
+                hi[i] = Math.max(hi[i], pos);
+            });
         }
-        return { extents: ext, highs: hi };
-    }, [rows, tops, count, isBar, stacked]);
+        return { tops: t, extents: ext, highs: hi };
+    }, [rows, series, types, barSlots, count, hasNeg]);
 
     // how many grid rows fit: never more than 4, never tighter than MIN_ROW_PX.
     // With negatives each half of the plot (above / below zero) gets its own rows.
@@ -802,8 +921,8 @@ const CartesianChart = ({
 
     // with negatives, leave ~10% of headroom so the extreme values never touch the plot's edges
     const { niceMax, ticks } = useMemo(
-        () => buildScale(hasNeg ? extents.map((v) => v * 1.1) : extents, hasNeg ? Math.min(2, rowsFit) : rowsFit),
-        [extents, hasNeg, rowsFit]
+        () => buildScale(hasNeg ? extents.map((v) => v * 1.1) : extents, hasNeg ? Math.min(2, rowsFit) : rowsFit, headroom),
+        [extents, hasNeg, rowsFit, headroom]
     );
 
     // with negatives the scale runs from -niceMax to niceMax, so zero sits in the middle
@@ -821,6 +940,7 @@ const CartesianChart = ({
         const value = niceMax + step;
         return { value, offset: (value / span) * 100 };
     }, [ticks, span, height, topPx, niceMax]);
+
     useEffect(() => {
         const el = dataRef.current;
         if (!el) return undefined;
@@ -835,14 +955,12 @@ const CartesianChart = ({
 
     const isHovering = hovered !== null && hovered < count;
 
-    const seriesColor = (k) => seriesColorClass(k, startColor, seriesCount > 1);
-
     const GROUP_GAP = 'var(--chart-group-gap)';
-    const grouped = isBar && !stacked && seriesCount > 1; // bars side by side
-    const multiBar = isBar && seriesCount > 1; // stacked or side-by-side bars with several series
-    const markerRows = isBar && !multiBar ? 1 : Math.max(1, seriesCount);
-    const slotOf = (k) => (rtl ? seriesCount - 1 - k : k); // visual position inside a column
-    const subWidth = `((100% - ${seriesCount - 1} * ${GROUP_GAP}) / ${seriesCount})`; // one bar, relative to its column
+    const slotCount = Math.max(1, barSlots.length);
+    const singleBar = seriesCount === 1 && types[0] === 'bar'; // one marker above the bar
+    const markerRows = singleBar ? 1 : Math.max(1, seriesCount);
+    const slotOf = (j) => (rtl ? slotCount - 1 - j : j); // visual position inside a column
+    const subWidth = `((100% - ${slotCount - 1} * ${GROUP_GAP}) / ${slotCount})`; // one slot, relative to its column
 
     /* ----- pointer handling: find the bar / point nearest the pointer ----- */
 
@@ -854,13 +972,13 @@ const CartesianChart = ({
             if (rect.width === 0) return;
             const raw = Math.min(Math.max((e.clientX - rect.left) / rect.width, 0), 1);
             const ratio = rtl ? 1 - raw : raw; // index 0 is on the right in rtl
-            const index = isBar
+            const index = hasBars
                 ? Math.min(Math.floor(ratio * count), count - 1)
                 : Math.round(ratio * (count - 1));
             setHovered(index);
             setPinned(e.pointerType === 'touch');
         },
-        [isBar, count, rtl]
+        [hasBars, count, rtl]
     );
 
     // mouse / pen: the marker follows the pointer and leaves with it
@@ -874,37 +992,26 @@ const CartesianChart = ({
         setHovered(null);
         setPinned(false);
     }, []);
-
-    useEffect(() => {
-        if (!pinned) return undefined;
-        const onOutside = (e) => {
-            if (!rootRef.current?.contains(e.target)) dismiss();
-        };
-        document.addEventListener('pointerdown', onOutside, true);
-        window.addEventListener('scroll', dismiss, { capture: true, passive: true });
-        return () => {
-            document.removeEventListener('pointerdown', onOutside, true);
-            window.removeEventListener('scroll', dismiss, { capture: true });
-        };
-    }, [pinned, dismiss]);
+    usePinnedDismiss(rootRef, pinned, dismiss);
 
     /* ----- geometry (all in % of the plot) ----- */
 
+    // In mixed charts the curves follow the bar centres, so lines and bars line up.
     const xAt = useCallback(
         (i) => {
-            const x = isBar
+            const x = hasBars
                 ? ((i + 0.5) / count) * 100
                 : count > 1
                     ? (i / (count - 1)) * 100
                     : 50;
             return rtl ? 100 - x : x;
         },
-        [isBar, count, rtl]
+        [hasBars, count, rtl]
     );
 
     // CSS `left` of a bar / point centre. Bars follow the (animated) column weights.
     const leftAt = (i) => {
-        if (!isBar) return `${xAt(i)}%`;
+        if (!hasBars) return `${xAt(i)}%`;
         const total = colW.reduce((a, b) => a + b, 0);
         if (total <= 0) return '50%';
         let cum = 0;
@@ -919,30 +1026,37 @@ const CartesianChart = ({
         return rtl ? `calc(100% - ${pos})` : `calc${pos}`;
     };
 
-    // one array of points per series, at the top edge of that series
+    // one array of points per series (empty for bar series), at the top edge of that series
     const points = useMemo(
         () =>
-            tops.map((top) =>
-                top.map((v, i) => {
-                    const y = yOf(v);
-                    return { x: xAt(i), y: Number.isFinite(y) ? y : 100 - zero };
-                })
+            tops.map((top, k) =>
+                types[k] === 'bar'
+                    ? NO_POINTS
+                    : top.map((v, i) => {
+                        const y = yOf(v);
+                        return { x: xAt(i), y: Number.isFinite(y) ? y : 100 - zero };
+                    })
             ),
-        [tops, yOf, xAt, zero]
+        [tops, types, yOf, xAt, zero]
     );
 
-    // curve charts draw from the tweened points; bars animate via CSS instead
-    const [tweened, animating] = useTweenedPoints(isBar ? NO_POINTS : points, rtl);
-    const shown = isBar ? points : tweened;
+    // curves are drawn from the tweened points; bars animate via CSS instead
+    const [tweened, animating] = useTweenedPoints(hasCurves ? points : NO_POINTS, rtl);
+    // the tween lags one render behind: never read more series than exist now
+    const shown = hasCurves ? Array.from({ length: seriesCount }, (_, k) => tweened[k] ?? NO_POINTS) : NO_POINTS;
 
     /* ----- x axis labels, thinned so they never overlap ----- */
 
     const axisLabels = useMemo(() => {
-        const all = Array.from({ length: count }, (_, i) => (labels && labels[i] !== undefined ? labels[i] : i));
+        // x-axis labels come from the `x` of the data points (first series that has one)
+        const all = Array.from({ length: count }, (_, i) => {
+            const hit = series.find((s) => s.data[i]?.x !== undefined);
+            return hit ? hit.data[i].x : i;
+        });
         const slot = width > 0 && count > 0 ? width / count : MIN_LABEL_SPACING;
         const every = Math.max(1, Math.ceil(MIN_LABEL_SPACING / slot));
         return all.map((label, i) => ({ label, i })).filter(({ i }) => i % every === 0);
-    }, [count, labels, width]);
+    }, [count, series, width]);
 
     /* ----- hover marker(s) ----- */
 
@@ -969,43 +1083,44 @@ const CartesianChart = ({
         };
     }, [isHovering]);
 
-    const stackedBars = isBar && stacked;
+    // a lone bar series: one marker above the hovered bar (a negative bar keeps it above the axis)
+    const barMarker =
+        singleBar && markerIndex < count
+            ? { value: rows[0][markerIndex], y: Math.min(yOf(rows[0][markerIndex]), zeroY) }
+            : null;
 
-    // stacked bars: one marker above the stack (the total)
-    // grouped bars / area / line: one marker per series
-    // grouped / single bars: one marker above each bar
-    const markers =
-        !isBar || multiBar || markerIndex >= count
-            ? []
-            : shown
-                .map((_, k) => {
-                    const p = shown[k]?.[markerIndex];
-                    if (!p) return null;
-                    return { k, p, value: rows[k][markerIndex] };
-                })
-                .filter(Boolean);
-
-    // line / area / stacked bars: a single marker above the highest point at this index, listing every series
+    // everything else: a single marker above the highest thing at this index, listing every series
     const curveMarker = (() => {
-        if (markerIndex >= count || (isBar && !multiBar)) return null;
-        const pts = shown.map((s) => s[markerIndex]).filter(Boolean);
-        if (!pts.length) return null;
+        if (singleBar || markerIndex >= count || seriesCount === 0) return null;
+        const ys = [];
+        let px = null;
+        shown.forEach((pts, k) => {
+            const p = types[k] !== 'bar' ? pts[markerIndex] : null;
+            if (!p) return;
+            ys.push(p.y);
+            if (px === null) px = p.x;
+        });
+        if (barSlots.length) ys.push(yOf(highs[markerIndex]));
+        if (!ys.length) return null;
         return {
-            left: isBar ? leftAt(markerIndex) : `${pts[0].x}%`, // bars: account for the gap between columns
-            // bars: above the positive stack / tallest bar. curves: the highest point on screen
-            y: isBar ? yOf(highs[markerIndex]) : Math.min(...pts.map((p) => p.y)),
+            left: hasBars ? leftAt(markerIndex) : `${px ?? 50}%`, // bars: account for the gap between columns
+            y: Math.min(...ys),
             items: rows.map((row, k) => ({ k, value: row[markerIndex] })),
         };
     })();
+
+    // vertical guide: from the highest point at the hovered index down to the x axis
+    const cursor = barMarker
+        ? { left: leftAt(markerIndex), y: barMarker.y }
+        : curveMarker
+            ? { left: curveMarker.left, y: curveMarker.y }
+            : null;
 
     const markerClass = [
         'chart__marker',
         isHovering && active ? 'chart__marker--visible' : '',
         animating ? 'chart__marker--follow' : '',
     ].join(' ').trim();
-
-    // centre of a marker; grouped bars offset it to the middle of their own bar
-    const markerLeft = (k, p) => (isBar ? leftAt(markerIndex) : `${p.x}%`);
 
     const LINE_GLOW_RADIUS = 100; // % of the plot width over which the highlight fades into the line color
 
@@ -1018,8 +1133,6 @@ const CartesianChart = ({
                 const level = isHovering ? Math.min(Math.abs(i - hovered), MAX_BAR_LEVEL) : IDLE_BAR_LEVEL;
                 const dir = rtl ? -1 : 1;
                 const push = !isHovering || i === hovered ? 0 : (i < hovered ? -BAR_PUSH : BAR_PUSH) * dir;
-                let above = 0; // stacked: height used by the segments above the axis
-                let underneath = 0; // stacked: height used by the segments below the axis
 
                 return (
                     <span
@@ -1032,43 +1145,44 @@ const CartesianChart = ({
                             transform: `translateX(${push}px)`,
                         }}
                     >
-                        {rows.map((_, k) => {
-                            const value = barRows[k][i];
-                            const negative = value < 0;
-                            const height = ((Math.abs(value) * w) / span) * 100;
-
-                            if (grouped) {
-                                return (
-                                    <span
-                                        key={k}
-                                        className={`chart__bar chart__bar--l${level} ${seriesColor(k)}`.trim()}
-                                        style={{
-                                            bottom: `${negative ? zero - height : zero}%`,
-                                            height: `${height}%`,
-                                            right: 'auto',
-                                            width: `calc${subWidth}`,
-                                            left: `calc(${slotOf(k)} * (${subWidth} + ${GROUP_GAP}))`,
-                                        }}
-                                    />
-                                );
-                            }
-
-                            // the gap between segments is taken from the outer segment of each side
-                            const used = negative ? underneath : above;
-                            const gap = used > 0 && !hasNeg ? 'var(--chart-seg-gap)' : '0px';
-                            const edge = negative ? zero - underneath - height : zero + above; // bottom edge, in %
-                            if (negative) underneath += height;
-                            else above += height;
+                        {barSlots.map(({ members }, j) => {
+                            let above = 0; // height used by the segments above the axis
+                            let underneath = 0; // height used by the segments below the axis
 
                             return (
                                 <span
-                                    key={k}
-                                    className={`chart__bar chart__bar--l${level} ${seriesColor(k)}`.trim()}
+                                    key={j}
+                                    className="chart__slot"
                                     style={{
-                                        bottom: `calc(${edge}% + ${negative ? '0px' : gap})`,
-                                        height: `calc(${height}% - ${gap})`,
+                                        width: `calc${subWidth}`,
+                                        left: `calc(${slotOf(j)} * (${subWidth} + ${GROUP_GAP}))`,
                                     }}
-                                />
+                                >
+                                    {members.map((k) => {
+                                        const value = barRows[k][i];
+                                        const negative = value < 0;
+                                        const height = ((Math.abs(value) * w) / span) * 100;
+
+                                        // the gap between segments is taken from the outer segment of each side
+                                        const used = negative ? underneath : above;
+                                        const gap = used > 0 && !hasNeg ? 'var(--chart-seg-gap)' : '0px';
+                                        const edge = negative ? zero - underneath - height : zero + above; // bottom edge, in %
+                                        if (negative) underneath += height;
+                                        else above += height;
+
+                                        return (
+                                            <span
+                                                key={k}
+                                                className={`chart__bar chart__bar--l${level} ${colors[k].className}`.trim()}
+                                                style={{
+                                                    ...colors[k].style,
+                                                    bottom: `calc(${edge}% + ${negative ? '0px' : gap})`,
+                                                    height: `calc(${height}% - ${gap})`,
+                                                }}
+                                            />
+                                        );
+                                    })}
+                                </span>
                             );
                         })}
                     </span>
@@ -1077,14 +1191,17 @@ const CartesianChart = ({
         </div>
     );
 
-    // area = line + gradient fill, line = just the stroke.
+    // area = line + gradient fill, line = just the stroke (optionally dashed).
     // Upper series are drawn first so the lower ones sit on top of them.
     const renderCurves = () => (
         <svg className="chart__area" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
             {shown
                 .map((pts, k) => ({ pts, k }))
+                .filter(({ pts, k }) => types[k] !== 'bar' && pts.length > 0)
                 .reverse()
                 .map(({ pts, k }) => {
+                    const filled = types[k] === 'area';
+                    const dashed = types[k] === 'line' && series[k].dashed;
                     const line = buildSmoothPath(pts, smooth ? 0.18 : 0);
                     const id = `${gradientId}-${k}`;
                     const first = pts[0];
@@ -1095,15 +1212,16 @@ const CartesianChart = ({
                     // markerIndex keeps its last value after the pointer leaves, so the glow fades out in place
                     const gx = xAt(Math.min(markerIndex, count - 1));
                     const stopAt = (v) => `${Math.min(100, Math.max(0, v))}%`;
+                    const dim = `chart__lstop chart__lstop--dim ${isHovering ? '' : 'chart__lstop--idle'}`.trim();
                     return (
-                        <g key={k} className={seriesColor(k) || undefined}>
+                        <g key={k} className={colors[k].className || undefined} style={colors[k].style}>
                             <defs>
                                 <linearGradient id={lineId} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="100" y2="0">
-                                    <stop className={`chart__lstop chart__lstop--dim ${isHovering ? '' : 'chart__lstop--idle'}`.trim()} offset="0%" />
-                                    <stop className={`chart__lstop chart__lstop--dim ${isHovering ? '' : 'chart__lstop--idle'}`.trim()} offset={stopAt(gx - LINE_GLOW_RADIUS)} />
+                                    <stop className={dim} offset="0%" />
+                                    <stop className={dim} offset={stopAt(gx - LINE_GLOW_RADIUS)} />
                                     <stop className="chart__lstop" offset={stopAt(gx)} />
-                                    <stop className={`chart__lstop chart__lstop--dim ${isHovering ? '' : 'chart__lstop--idle'}`.trim()} offset={stopAt(gx + LINE_GLOW_RADIUS)} />
-                                    <stop className={`chart__lstop chart__lstop--dim ${isHovering ? '' : 'chart__lstop--idle'}`.trim()} offset="100%" />
+                                    <stop className={dim} offset={stopAt(gx + LINE_GLOW_RADIUS)} />
+                                    <stop className={dim} offset="100%" />
                                 </linearGradient>
                             </defs>
                             {filled && (
@@ -1143,7 +1261,12 @@ const CartesianChart = ({
                                     <path d={area} fill={`url(#${id})`} mask={`url(#${maskId})`} className="chart__fill" style={{ opacity: isHovering ? 1 : 0 }} />
                                 </>
                             )}
-                            <path d={line} className="chart__line" vectorEffect="non-scaling-stroke" style={{ stroke: `url(#${lineId})` }} />
+                            <path
+                                d={line}
+                                className={`chart__line ${dashed ? 'chart__line--dashed' : ''}`.trim()}
+                                vectorEffect="non-scaling-stroke"
+                                style={{ stroke: `url(#${lineId})` }}
+                            />
                         </g>
                     );
                 })}
@@ -1167,20 +1290,20 @@ const CartesianChart = ({
                     <div ref={dataRef} className="chart__data">
                         <div className="chart__grid" aria-hidden="true">
                             {hasNeg && <i className="chart__zero" style={{ bottom: `${zero}%` }} />}
-                            {ticks.map((t) => (
+                            {showGrid && ticks.map((t) => (
                                 <i key={t} style={{ bottom: `${zero + (t / span) * 100}%` }} />
                             ))}
-                            {hasNeg &&
+                            {showGrid && hasNeg &&
                                 ticks.map((t) => (
                                     <i key={`-${t}`} style={{ bottom: `${zero - (t / span) * 100}%` }} />
                                 ))}
-                            {extra && (
+                            {showGrid && extra && (
                                 <i
                                     className="chart__grid-extra"
                                     style={{ bottom: `${zero + extra.offset}%`, opacity: isHovering ? 0.25 : 0.5 }}
                                 />
                             )}
-                            {hasNeg && extra && (
+                            {showGrid && hasNeg && extra && (
                                 <i
                                     className="chart__grid-extra"
                                     style={{ bottom: `${zero - extra.offset}%`, opacity: isHovering ? 0.25 : 0.5 }}
@@ -1188,23 +1311,28 @@ const CartesianChart = ({
                             )}
                         </div>
 
-                        {isBar ? renderBars() : renderCurves()}
+                        {showCursor && cursor && (
+                            <i
+                                className={`chart__cursor ${isHovering && active ? 'chart__cursor--visible' : ''}`.trim()}
+                                style={{ left: cursor.left, top: `${cursor.y}%` }}
+                                aria-hidden="true"
+                            />
+                        )}
 
-                        {markers.map(({ k, p, value }) => {
-                            // bars: a negative bar keeps its marker above the axis
-                            const y = isBar ? Math.min(p.y, zeroY) : p.y;
-                            return (
-                                <div
-                                    key={k}
-                                    className={markerClass}
-                                    style={{ left: markerLeft(k, p), bottom: `${100 - y}%` }}
-                                    aria-hidden="true"
-                                >
-                                    <small className="chart__marker-label">{formatValue(value, k)}</small>
-                                    <i className="chart__marker-line" />
-                                </div>
-                            );
-                        })}
+                        {/* bars first, curves on top of them */}
+                        {hasBars && renderBars()}
+                        {hasCurves && renderCurves()}
+
+                        {barMarker && (
+                            <div
+                                className={markerClass}
+                                style={{ left: leftAt(markerIndex), bottom: `${100 - barMarker.y}%` }}
+                                aria-hidden="true"
+                            >
+                                <small className="chart__marker-label">{formatValue(barMarker.value, 0, series[0])}</small>
+                                <i className="chart__marker-line" />
+                            </div>
+                        )}
 
                         {curveMarker && (
                             <div
@@ -1213,10 +1341,14 @@ const CartesianChart = ({
                                 aria-hidden="true"
                             >
                                 <div className="chart__marker-values">
-                                    {curveMarker.items.reverse().map(({ k, value }) => (
-                                        <small key={k} className={`chart__marker-label chart__marker-item ${seriesColor(k)}`.trim()}>
+                                    {[...curveMarker.items].reverse().map(({ k, value }) => (
+                                        <small
+                                            key={k}
+                                            className={`chart__marker-label chart__marker-item ${colors[k].className}`.trim()}
+                                            style={colors[k].style}
+                                        >
                                             <i className="chart__marker-dot" />
-                                            {formatValue(value, k)}
+                                            {formatValue(value, k, series[k])}
                                         </small>
                                     ))}
                                 </div>
@@ -1257,7 +1389,6 @@ const CartesianChart = ({
                 </div>
             </div>
 
-
             <div className={`chart__axis${showXAxis && count > 0 ? '' : ' chart__axis--hidden'}`}>
                 {axisLabels.map(({ label, i }) => (
                     <small key={i} style={{ left: leftAt(i) }}>
@@ -1269,10 +1400,316 @@ const CartesianChart = ({
     );
 };
 
+/* ---------- heatmap ---------- */
+
+const HEAT_LEVELS = 4; // shades above "empty"
+const MIN_HEAT_LABEL = 44; // px per x-axis label when the x values are not dates
+
+// x values that are ISO dates ('2026-02-03') get month-aware labels and a month range
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}/;
+const toDate = (x) => {
+    if (typeof x !== 'string' || !ISO_DATE.test(x)) return null;
+    const d = new Date(x.length === 10 ? `${x}T00:00:00` : x); // date-only: local midnight, no tz shift
+    return Number.isNaN(d.getTime()) ? null : d;
+};
+
+// "Feb - Mar", "Mar", or "Dec 2025 - Feb 2026" when the range crosses years
+const monthRange = (dates, locale) => {
+    const times = dates.map((d) => d.getTime());
+    const lo = new Date(Math.min(...times));
+    const hi = new Date(Math.max(...times));
+    const years = lo.getFullYear() !== hi.getFullYear();
+    const fmt = (d) => d.toLocaleDateString(locale, { month: 'short', ...(years ? { year: 'numeric' } : {}) });
+    const a = fmt(lo);
+    const b = fmt(hi);
+    return a === b ? a : `${a} - ${b}`;
+};
+
+// Each series is a row, each data point a cell. Intensity is bucketed into HEAT_LEVELS
+// shades relative to `max` (default: the largest value); 0 is drawn as an empty cell.
+// A row that has no data point at some column draws nothing there (a "not yet" cell), so
+// rows may have different lengths, e.g. a week that is still being filled.
+// Cells that appear later fade / scale in. With ISO dates as `x`, the range label,
+// the x axis and the marker label follow the data.
+const HeatmapChart = ({
+    series: seriesProp = EMPTY,
+    max, // value that gets the darkest shade (defaults to the largest y)
+    showXAxis = false, // column labels (month names for dates)
+    showYAxis = false, // row labels (the series names)
+    yLabelEvery = 2, // y axis: label every n-th row (1 = all of them)
+    showLegend = true, // "Less [swatches] More" + the range
+    legendLabels = { less: 'Less', more: 'More' },
+    rangeLabel, // string to override the derived range, false to hide it
+    locale, // for month / weekday names (defaults to the browser locale)
+    formatX = (x) => String(x), // x-axis labels and marker sub-label when x is not a date
+    formatValue = (v) => String(v), // (value, rowIndex, series, point)
+    className = '',
+}) => {
+    const rootRef = useRef(null);
+    const boxRef = useRef(null);
+    const labelRef = useRef(null);
+    const bornRef = useRef(new Map()); // "r-c" -> true when the cell first rendered after mount
+    const readyRef = useRef(false);
+    const [hovered, setHovered] = useState(null); // { r, c }
+    const [focus, setFocus] = useState(null); // legend level under the pointer: 0 = empty, 1..HEAT_LEVELS
+    const [pinned, setPinned] = useState(false);
+    const [boxW, setBoxW] = useState(0);
+    const [shift, setShift] = useState(0); // px the marker label moves to stay inside the grid
+    const rtl = useIsRtl(rootRef);
+
+    const series = useNormalizedSeries(seriesProp);
+    const rowCount = Math.max(1, series.length);
+    const cols = Math.max(0, ...series.map((s) => s.data.length));
+    const base = series[0]?.color ?? 'orange';
+    const colors = useMemo(
+        () => series.map((s) => resolveColor(s.color ?? base, 0, false)),
+        [series, base]
+    );
+    const legendColor = resolveColor(base, 0, false);
+    const labelEvery = Math.max(1, Math.round(yLabelEvery));
+
+    useEffect(() => {
+        readyRef.current = true;
+    }, []);
+
+    useEffect(() => {
+        const el = boxRef.current;
+        if (!el) return undefined;
+        const ro = new ResizeObserver(([entry]) => setBoxW(entry.contentRect.width));
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, []);
+
+    const peak = Math.max(max ?? 0, ...series.flatMap((s) => s.data.map((p) => p.y)), 0);
+    // bucket 1..HEAT_LEVELS, or null for an empty cell
+    const bucketOf = (v) => (v <= 0 || peak <= 0 ? null : Math.min(HEAT_LEVELS, Math.ceil((Math.min(v, peak) / peak) * HEAT_LEVELS)));
+
+    const leave = useCallback((e) => {
+        if (e.pointerType === 'touch') return; // touch stays pinned
+        setHovered(null);
+    }, []);
+    const dismiss = useCallback(() => {
+        setHovered(null);
+        setFocus(null);
+        setPinned(false);
+    }, []);
+    usePinnedDismiss(rootRef, pinned, dismiss);
+
+    // legend: hovering a swatch makes the cells of that level pop and dims the rest
+    const focusOn = (level) => (e) => {
+        setHovered(null);
+        setFocus(level);
+        setPinned(e.pointerType === 'touch');
+    };
+    const focusOff = useCallback((e) => {
+        if (e.pointerType === 'touch') return; // touch stays pinned
+        setFocus(null);
+    }, []);
+    const focusClass = (level) =>
+        focus === null ? '' : level === focus ? 'chart__cell--pop' : 'chart__cell--dim';
+
+    const enter = (r, c) => (e) => {
+        setFocus(null);
+        setHovered({ r, c });
+        setPinned(e.pointerType === 'touch');
+    };
+
+    /* ----- range label: derived from the data, so it follows it ----- */
+    const range = useMemo(() => {
+        if (rangeLabel === false) return null;
+        if (rangeLabel !== undefined) return rangeLabel;
+        const xs = series.flatMap((s) => s.data.map((p) => p.x));
+        if (!xs.length) return null;
+        const dates = xs.map(toDate);
+        if (dates.every(Boolean)) return monthRange(dates, locale);
+        const row = series[0].data;
+        const first = row[0]?.x;
+        const last = row[row.length - 1]?.x;
+        return row.length > 1 && first !== last ? `${first} - ${last}` : null;
+    }, [series, rangeLabel, locale]);
+
+    /* ----- x axis labels ----- */
+    const xLabels = useMemo(() => {
+        const colX = Array.from({ length: cols }, (_, c) => series.find((s) => s.data[c]?.x !== undefined)?.data[c].x ?? c);
+        const dates = colX.map(toDate);
+        if (cols > 0 && dates.every(Boolean)) {
+            // a month name at the column where the month changes
+            const changes = (c) => c === 0 || dates[c - 1].getMonth() !== dates[c].getMonth();
+            return dates.map((d, c) => {
+                if (!changes(c)) return null;
+                if (c === 0 && cols > 1 && changes(1)) return null; // would sit on top of the next month
+                return d.toLocaleDateString(locale, { month: 'short' });
+            });
+        }
+        const slot = boxW > 0 && cols > 0 ? boxW / cols : MIN_HEAT_LABEL;
+        const every = Math.max(1, Math.ceil(MIN_HEAT_LABEL / slot));
+        return colX.map((x, c) => (c % every === 0 ? formatX(x) : null));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [series, cols, boxW, locale]);
+
+    const cell = hovered ? series[hovered.r]?.data[hovered.c] ?? null : null;
+    // marker sub-label: "Tue, Feb 3" for dates, the x value otherwise
+    const sub = cell
+        ? toDate(cell.x)?.toLocaleDateString(locale, { weekday: 'short', month: 'short', day: 'numeric' }) ?? formatX(cell.x)
+        : null;
+
+    // cells have a fixed size (--heat-size) and gap (--heat-gap), so positions are computed from those
+    const centerX = (c) => {
+        const x = `(${c} * (var(--heat-size) + var(--heat-gap)) + var(--heat-size) / 2)`;
+        return rtl ? `calc(100% - ${x})` : `calc${x}`;
+    };
+
+    // keep the marker label inside the grid: the line stays on the cell, the label slides
+    useLayoutEffect(() => {
+        const box = boxRef.current;
+        const label = labelRef.current;
+        if (!hovered || !box || !label) return;
+        const cs = getComputedStyle(box);
+        const size = parseFloat(cs.getPropertyValue('--heat-size')) || 0;
+        const gap = parseFloat(cs.getPropertyValue('--heat-gap')) || 0;
+        const W = box.clientWidth;
+        const center = hovered.c * (size + gap) + size / 2;
+        const x = rtl ? W - center : center;
+        const half = label.offsetWidth / 2;
+        const lo = Math.min(half, W / 2);
+        const hi = Math.max(W - half, W / 2);
+        const next = Math.min(Math.max(x, lo), hi) - x;
+        setShift((prev) => (prev === next ? prev : next));
+    }, [hovered, cell?.y, sub, rtl, boxW]);
+
+    // forget cells that no longer exist, so they animate in again if they come back
+    const born = bornRef.current;
+    born.forEach((_, key) => {
+        const [r, c] = key.split('-').map(Number);
+        if (r >= series.length || c >= cols) born.delete(key);
+    });
+
+    return (
+        <div
+            ref={rootRef}
+            className={`chart chart--heatmap ${showXAxis ? 'chart--heat-x' : ''} ${showYAxis ? 'chart--heat-y' : ''} ${className}`.replace(/\s+/g, ' ').trim()}
+            // on the root, so the grid AND the footer can size themselves from the same values
+            style={{ '--heat-cols': Math.max(cols, 1), '--heat-rows': rowCount }}
+        >
+            <div className="chart__heat">
+                <div className="chart__heat-frame">
+                    <div className="chart__heat-yaxis" aria-hidden="true">
+                        {series.map((s, r) => (
+                            <small key={r}>{r % labelEvery === 0 ? s.name : null}</small>
+                        ))}
+                    </div>
+
+                    <div ref={boxRef} className="chart__heat-box">
+                        <div className="chart__heat-grid" onPointerLeave={leave} onPointerCancel={dismiss}>
+                            {series.map((s, r) =>
+                                Array.from({ length: cols }, (_, c) => {
+                                    const key = `${r}-${c}`;
+                                    if (!born.has(key)) born.set(key, readyRef.current);
+                                    const late = born.get(key);
+                                    const place = { gridRow: r + 1, gridColumn: c + 1 };
+                                    const point = s.data[c];
+
+                                    // no data point (yet): nothing to see, and nothing to hover
+                                    if (!point) {
+                                        return <i key={key} className="chart__cell chart__cell--absent" style={place} />;
+                                    }
+
+                                    const b = bucketOf(point.y);
+                                    const on = hovered && hovered.r === r && hovered.c === c;
+                                    return (
+                                        <i
+                                            key={key}
+                                            className={[
+                                                'chart__cell',
+                                                b === null ? 'chart__cell--empty' : `chart__cell--h${b} ${colors[r].className}`,
+                                                on ? 'chart__cell--hover' : '',
+                                                late ? 'chart__cell--enter' : '',
+                                                focusClass(b ?? 0),
+                                            ].join(' ').replace(/\s+/g, ' ').trim()}
+                                            style={b === null ? place : { ...place, ...colors[r].style }}
+                                            onPointerEnter={enter(r, c)}
+                                            onPointerDown={enter(r, c)}
+                                        />
+                                    );
+                                })
+                            )}
+                        </div>
+
+                        {hovered && cell && (
+                            <div
+                                className="chart__marker chart__marker--visible"
+                                style={{
+                                    left: centerX(hovered.c),
+                                    bottom: `calc(100% - ${hovered.r} * (var(--heat-size) + var(--heat-gap)))`,
+                                }}
+                                aria-hidden="true"
+                            >
+                                <small
+                                    ref={labelRef}
+                                    className="chart__marker-label chart__marker-label--stack"
+                                    style={{ transform: `translateX(${shift}px)` }}
+                                >
+                                    <b className="chart__marker-value">
+                                        {formatValue(cell.y, hovered.r, series[hovered.r], cell)}
+                                    </b>
+                                    {sub && <span className="chart__marker-sub">{sub}</span>}
+                                </small>
+                                <i className="chart__marker-line" />
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="chart__heat-xaxis" aria-hidden="true">
+                        {xLabels.map((label, c) =>
+                            label === null ? null : (
+                                <small key={c} style={{ left: centerX(c) }}>
+                                    {label}
+                                </small>
+                            )
+                        )}
+                    </div>
+                </div>
+            </div>
+
+            {/* always mounted, so showing / hiding it can transition */}
+            <div className={`chart__heat-footer ${showLegend ? '' : 'chart__heat-footer--hidden'}`.trim()}>
+                <div
+                    className={`chart__heat-legend ${legendColor.className}`.trim()}
+                    style={legendColor.style}
+                    onPointerLeave={focusOff}
+                    onPointerCancel={dismiss}
+                >
+                    <small>{legendLabels.less}</small>
+                    <i
+                        className={`chart__cell chart__cell--empty chart__heat-swatch ${focusClass(0)}`.trim()}
+                        onPointerEnter={focusOn(0)}
+                        onPointerDown={focusOn(0)}
+                    />
+                    {Array.from({ length: HEAT_LEVELS }, (_, i) => (
+                        <i
+                            key={i}
+                            className={`chart__cell chart__cell--h${i + 1} chart__heat-swatch ${focusClass(i + 1)}`.trim()}
+                            onPointerEnter={focusOn(i + 1)}
+                            onPointerDown={focusOn(i + 1)}
+                        />
+                    ))}
+                    <small>{legendLabels.more}</small>
+                </div>
+                {range && (
+                    <small key={range} className="chart__heat-range">
+                        {range}
+                    </small>
+                )}
+            </div>
+        </div>
+    );
+};
+
 /* ---------- entry point ---------- */
 
 export const Chart = (props) => {
     if (props.chartType === 'radial') return <RadialChart {...props} />;
     if (props.chartType === 'hbar') return <HBarChart {...props} />;
+    if (props.chartType === 'heatmap') return <HeatmapChart {...props} />;
     return <CartesianChart {...props} />;
 };
