@@ -1068,11 +1068,6 @@ export const areaChart = createChartStory('Area chart', 'area');
 
 export const barChart = createChartStory('Bar chart', 'bar');
 
-// Several independent stack groups ('revenue' and 'expenses') side by side
-export const barChartDualStack = createChartStory('Bar chart (two stack groups)', 'bar', {
-    args: { stackMode: 'dual', seriesCount: 4 },
-});
-
 // Bars, lines (some dashed) and areas in one chart
 export const mixedChart = createChartStory('Mixed chart', 'bar', {
     args: { mixed: true, stackMode: 'dual', seriesCount: 5 },
@@ -1083,10 +1078,6 @@ export const radialChart = createRadialStory('Radial chart');
 export const hbarChart = createHBarStory('Hbar chart');
 
 export const heatmapChart = createHeatmapStory('Heatmap chart');
-
-export const hbarChartDualStack = createHBarStory('Hbar chart (two stack groups)', {
-    args: { stackMode: 'dual', data: [450, 360, 200, 280] },
-});
 
 // RTL stories
 
