@@ -13,6 +13,8 @@
 
     /* spacing tokens: every gap/padding below uses one of these two */
     --sb-pad: 8px;
+    /* spacing between the title and its group, and between the group and the next group */
+    --sb-title-gap: 12px;
     /* structural spacing: edges, header, footer, between blocks */
     --sb-gap: 4px;
     /* spacing between sibling items */
@@ -130,18 +132,12 @@ body[data-dark="true"] .sb {
     overflow-x: hidden;
     overflow-y: auto;
     padding: 0 var(--sb-pad);
-    scrollbar-width: thin;
-    scrollbar-color: var(--sb-border) transparent;
-    /* open: reserve the scrollbar's space so content never shifts when it appears */
-    scrollbar-gutter: stable;
-}
-
-/* icon rail / hidden: no scrollbar at all, so it can't push the icons off-centre.
-   The list still scrolls with wheel, touch and keyboard. */
-.sb[data-visual='partial'] .sb__scroll,
-.sb[data-visual='closed'] .sb__scroll {
+    /* No scrollbar in any state. A scrollbar (or its reserved gutter) that switches on
+       or off while the panel is still animating squeezes the content toward one edge
+       and then snaps back, and in RTL the bar sits on the opposite side, which is
+       where it was most visible. The list still scrolls with wheel, touch and keyboard. */
     scrollbar-width: none;
-    scrollbar-gutter: auto;
+    overscroll-behavior: contain;
 
     &::-webkit-scrollbar {
         display: none;
@@ -254,7 +250,7 @@ body[data-dark="true"] .sb {
 
 .sb__head--titled {
     height: 32px;
-    margin-top: 1em;
+    margin-top: var(--sb-title-gap);
 }
 
 .sb__title {
@@ -348,12 +344,30 @@ body[data-dark="true"] .sb {
     place-items: center;
     width: 32px;
     height: 32px;
+    /* <SidebarItem color="…"> sets --sb-item-color on its own row only */
+    color: var(--sb-item-color, inherit);
 }
 
 .sb__icon svg {
     width: 0.8rem;
     height: 0.8rem;
     stroke-width: 1.6;
+}
+
+/* closed ⇄ open icon (folders): both faces share one grid cell and cross-fade,
+   with a small scale so the swap reads as the folder opening rather than a flicker */
+.sb__icon-face {
+    grid-area: 1 / 1;
+    display: grid;
+    place-items: center;
+    opacity: 0;
+    transform: scale(0.82);
+    transition: opacity var(--sb-dur) var(--sb-ease), transform var(--sb-dur) var(--sb-ease);
+}
+
+.sb__icon-face[data-on] {
+    opacity: 1;
+    transform: none;
 }
 
 .sb__label {
@@ -377,8 +391,6 @@ body[data-dark="true"] .sb {
 .sb__badge {
     flex: none;
     padding: 1px 7px;
-    border-radius: 999px;
-    background: var(--sb-active);
     font-size: 0.75rem;
     color: var(--sb-muted);
     opacity: 0;
@@ -428,8 +440,8 @@ body[data-dark="true"] .sb {
 }
 
 .sb__sublist .sb__sublist {
-    margin-inline-start: var(--sb-pad);
-    /* nested folders have no icon, so tuck the line in */
+    margin-inline-start: 15px;
+    /* centre of a sub item's 30px icon box */
 }
 
 .sb__sublist>.sb__li {
@@ -483,11 +495,6 @@ body[data-dark="true"] .sb {
     width: 30px;
     height: 32px;
     margin-inline-start: -10px;
-}
-
-.sb__item--sub .sb__icon svg {
-    width: 16px;
-    height: 16px;
 }
 
 .sb__item--sub .sb__label,

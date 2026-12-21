@@ -799,12 +799,14 @@ const CartesianChart = ({
     mixed = false, // let each series pick its own `type`
     smooth = true, // line / area: curved segments (false = straight lines)
     headroom = 1, // extra grid rows above the data, so the hover marker clears the card title
-    showGrid = true, // dashed grid rows (the zero line of charts with negatives always stays)
-    showCursor = true, // vertical guide from the hovered point down to the x axis
+    showXGrid = false, // vertical dashed lines, one per x-axis label
+    showYGrid = true, // horizontal dashed rows (the zero line of charts with negatives always stays)
+    showCursor = true, // hover guides: a grid that is switched off still appears for the hovered point
     formatValue = (v) => String(v), // formats the hover value: (value, seriesIndex, series)
     formatYAxis = (v) => formatValue(v), // formats the y-axis labels
     showXAxis = true,
     showYAxis = false,
+    brush = false, // range brush under the chart: drag the edges or the window to pick which points are shown
     className = '',
 }) => {
     const gradientId = useId();
@@ -819,7 +821,32 @@ const CartesianChart = ({
     const rtl = useIsRtl(canvasRef);
 
     /* ----- series: normalized, with a renderer per series ----- */
-    const series = useNormalizedSeries(seriesProp);
+    const allSeries = useNormalizedSeries(seriesProp);
+
+    /* ----- brush: the visible window (indices into the full data) ----- */
+    const brushRef = useRef(null);
+    const dragRef = useRef(null);
+    const [dragging, setDragging] = useState(false);
+    const [sel, setSel] = useState(null); // zone being selected on the chart itself: { a, b } in px from the canvas edge
+    const selRef = useRef(null);
+    const [panning, setPanning] = useState(false); // the window is being dragged along (shift / middle button / two fingers)
+    const panRef = useRef(null);
+    const touchesRef = useRef(new Map()); // active touch pointers: id -> clientX
+    const wheelAcc = useRef(0); // fractional points scrolled so far
+    const liveRef = useRef(null); // latest values for the native wheel listener
+    // end = Infinity means "follow the last point", so a window that touches the end keeps growing with new data
+    const [win, setWin] = useState({ start: 0, end: Infinity });
+    const fullCount = Math.max(0, ...allSeries.map((s) => s.data.length));
+    const last = Math.max(fullCount - 1, 0);
+    const minSpan = last >= 1 ? 1 : 0; // at least two points stay visible
+    const lo = Math.max(0, Math.min(win.start, last - minSpan));
+    const hi = Math.max(lo + minSpan, Math.min(win.end, last));
+    const zoomed = brush && hi - lo < last; // only a zoomed window has somewhere to go
+
+    const series = useMemo(
+        () => (brush ? allSeries.map((s) => ({ ...s, data: s.data.slice(lo, hi + 1) })) : allSeries),
+        [allSeries, brush, lo, hi]
+    );
     const seriesCount = series.length;
     const multi = seriesCount > 1;
 
@@ -953,7 +980,7 @@ const CartesianChart = ({
         return () => ro.disconnect();
     }, []);
 
-    const isHovering = hovered !== null && hovered < count;
+    const isHovering = hovered !== null && hovered < count && !sel && !panning;
 
     const GROUP_GAP = 'var(--chart-group-gap)';
     const slotCount = Math.max(1, barSlots.length);
@@ -964,21 +991,30 @@ const CartesianChart = ({
 
     /* ----- pointer handling: find the bar / point nearest the pointer ----- */
 
-    const handlePointer = useCallback(
-        (e) => {
+    // index of the bar / point nearest this x position
+    const indexAt = useCallback(
+        (clientX) => {
             const el = canvasRef.current;
-            if (!el || count === 0) return;
+            if (!el || count === 0) return null;
             const rect = el.getBoundingClientRect();
-            if (rect.width === 0) return;
-            const raw = Math.min(Math.max((e.clientX - rect.left) / rect.width, 0), 1);
+            if (rect.width === 0) return null;
+            const raw = Math.min(Math.max((clientX - rect.left) / rect.width, 0), 1);
             const ratio = rtl ? 1 - raw : raw; // index 0 is on the right in rtl
-            const index = hasBars
+            return hasBars
                 ? Math.min(Math.floor(ratio * count), count - 1)
                 : Math.round(ratio * (count - 1));
+        },
+        [hasBars, count, rtl]
+    );
+
+    const handlePointer = useCallback(
+        (e) => {
+            const index = indexAt(e.clientX);
+            if (index === null) return;
             setHovered(index);
             setPinned(e.pointerType === 'touch');
         },
-        [hasBars, count, rtl]
+        [indexAt]
     );
 
     // mouse / pen: the marker follows the pointer and leaves with it
@@ -1116,6 +1152,18 @@ const CartesianChart = ({
             ? { left: curveMarker.left, y: curveMarker.y }
             : null;
 
+    // y positions (in %) of the points at the hovered index: one row each for the horizontal hover guide
+    const guideYs = (() => {
+        if (markerIndex >= count) return [];
+        const ys = [];
+        shown.forEach((pts, k) => {
+            const p = types[k] !== 'bar' ? pts[markerIndex] : null;
+            if (p) ys.push(p.y);
+        });
+        if (barSlots.length) ys.push(Math.min(yOf(highs[markerIndex]), zeroY));
+        return [...new Set(ys.map((y) => +y.toFixed(2)))];
+    })();
+
     const markerClass = [
         'chart__marker',
         isHovering && active ? 'chart__marker--visible' : '',
@@ -1123,6 +1171,291 @@ const CartesianChart = ({
     ].join(' ').trim();
 
     const LINE_GLOW_RADIUS = 100; // % of the plot width over which the highlight fades into the line color
+
+    /* ----- brush ----- */
+
+    const setWindow = (a, b) => setWin({ start: a, end: b >= last ? Infinity : b });
+    const clampTo = (v, a, b) => Math.min(Math.max(v, a), b);
+
+    // index under this x position (accounts for rtl)
+    const brushIndexAt = (clientX) => {
+        const el = brushRef.current;
+        if (!el) return 0;
+        const rect = el.getBoundingClientRect();
+        if (rect.width === 0) return 0;
+        const f = clampTo((clientX - rect.left) / rect.width, 0, 1);
+        const v = rtl ? 1 - f : f;
+        // with bars the strip has one column per point, otherwise points sit on the edges
+        return hasBars ? clampTo(Math.floor(v * fullCount), 0, last) : Math.round(v * last);
+    };
+
+    const onBrushDown = (e) => {
+        if (!brush || last < 1) return;
+        const part = e.target.dataset?.part;
+        const i = brushIndexAt(e.clientX);
+        if (part === 'start' || part === 'end') {
+            dragRef.current = { part };
+        } else if (part === 'window') {
+            dragRef.current = { part, from: i, lo, hi };
+        } else {
+            // a click on the track centres the window there, and the drag carries on from it
+            const size = hi - lo;
+            const nl = clampTo(i - Math.round(size / 2), 0, last - size);
+            setWindow(nl, nl + size);
+            dragRef.current = { part: 'window', from: i, lo: nl, hi: nl + size };
+        }
+        e.currentTarget.setPointerCapture(e.pointerId);
+        setDragging(true);
+        e.preventDefault();
+    };
+
+    const onBrushMove = (e) => {
+        const d = dragRef.current;
+        if (!d) return;
+        const i = brushIndexAt(e.clientX);
+        if (d.part === 'start') setWindow(clampTo(i, 0, hi - 1), hi);
+        else if (d.part === 'end') setWindow(lo, clampTo(i, lo + 1, last));
+        else {
+            const size = d.hi - d.lo;
+            const nl = clampTo(d.lo + (i - d.from), 0, last - size);
+            setWindow(nl, nl + size);
+        }
+    };
+
+    const onBrushUp = (e) => {
+        if (!dragRef.current) return;
+        dragRef.current = null;
+        setDragging(false);
+        if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+    };
+
+    const onBrushKey = (e) => {
+        const part = e.target.dataset?.part;
+        const dir = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+        if (!part || !dir || last < 1) return;
+        e.preventDefault();
+        const d = rtl ? -dir : dir;
+        if (part === 'start') setWindow(clampTo(lo + d, 0, hi - 1), hi);
+        else if (part === 'end') setWindow(lo, clampTo(hi + d, lo + 1, last));
+        else {
+            const size = hi - lo;
+            const nl = clampTo(lo + d, 0, last - size);
+            setWindow(nl, nl + size);
+        }
+    };
+
+    // the whole data drawn like the chart itself (bars, lines, areas, stacks), just smaller
+    const brushShapes = useMemo(() => {
+        if (!brush || fullCount < 1) return null;
+        const n = fullCount;
+        const full = allSeries.map((s) => Array.from({ length: n }, (_, i) => s.data[i]?.y ?? 0));
+        const anyNeg = full.some((r) => r.some((v) => v < 0));
+        const running = new Map();
+        const tops = full.map((row, k) => {
+            const key = allSeries[k].stack;
+            if (types[k] !== 'area' || key === undefined || anyNeg) return row;
+            const acc = running.get(key) ?? new Array(n).fill(0);
+            running.set(key, acc);
+            return row.map((v, i) => (acc[i] += v));
+        });
+
+        let min = 0;
+        let max = 0;
+        for (let i = 0; i < n; i++) {
+            allSeries.forEach((_, k) => {
+                if (types[k] === 'bar') return;
+                min = Math.min(min, tops[k][i]);
+                max = Math.max(max, tops[k][i]);
+            });
+            barSlots.forEach(({ members }) => {
+                let pos = 0;
+                let neg = 0;
+                members.forEach((k) => {
+                    const v = full[k][i];
+                    if (v >= 0) pos += v;
+                    else neg += v;
+                });
+                max = Math.max(max, pos);
+                min = Math.min(min, neg);
+            });
+        }
+        const range = max - min || 1;
+        const y = (v) => 94 - ((v - min) / range) * 88; // 6% padding above and below
+        const y0 = y(0);
+        const xOf = (i) => (hasBars ? ((i + 0.5) / n) * 100 : last > 0 ? (i / last) * 100 : 50);
+
+        const bars = [];
+        if (barSlots.length) {
+            const colW = 100 / n;
+            const slotW = (colW * 0.72) / barSlots.length;
+            for (let i = 0; i < n; i++) {
+                barSlots.forEach(({ members }, j) => {
+                    const x = i * colW + colW * 0.14 + j * slotW;
+                    let pos = 0;
+                    let neg = 0;
+                    members.forEach((k) => {
+                        const v = full[k][i];
+                        if (v >= 0) {
+                            bars.push({ k, x, w: slotW, y: y(pos + v), h: Math.max(0, y(pos) - y(pos + v)) });
+                            pos += v;
+                        } else {
+                            bars.push({ k, x, w: slotW, y: y(neg), h: Math.max(0, y(neg + v) - y(neg)) });
+                            neg += v;
+                        }
+                    });
+                });
+            }
+        }
+
+        // upper series first, so the lower ones sit on top (same as the chart)
+        const curves = [];
+        tops.forEach((top, k) => {
+            if (types[k] === 'bar') return;
+            const pts = top.map((v, i) => ({ x: xOf(i), y: y(v) }));
+            const line = buildSmoothPath(pts, smooth ? 0.18 : 0);
+            const area = line && types[k] === 'area' ? `${line} L ${pts[pts.length - 1].x} ${y0} L ${pts[0].x} ${y0} Z` : null;
+            curves.push({ k, line, area, dashed: types[k] === 'line' && allSeries[k].dashed });
+        });
+        curves.reverse();
+
+        return { bars, curves };
+    }, [allSeries, brush, fullCount, last, types, barSlots, hasBars, smooth]);
+
+    // the window, in % of the strip
+    const brushLeft = hasBars ? (lo / Math.max(fullCount, 1)) * 100 : last > 0 ? (lo / last) * 100 : 0;
+    const brushRight = hasBars ? (1 - (hi + 1) / Math.max(fullCount, 1)) * 100 : last > 0 ? (1 - hi / last) * 100 : 0;
+
+    /* ----- select a zone on the chart itself (only with a brush) ----- */
+
+    // px per point, to turn a movement into a number of points
+    const perPoint = count > 1 && width > 0 ? width / (hasBars ? count : count - 1) : Math.max(width, 1);
+    liveRef.current = { brush, zoomed, lo, hi, last, rtl, perPoint };
+
+    // moves the window by `shift` points (positive = later data), keeping its size
+    const shiftWindow = (from, shift) => {
+        const size = from.hi - from.lo;
+        const nl = clampTo(from.lo + shift, 0, last - size);
+        setWindow(nl, nl + size);
+        return nl;
+    };
+
+    // scroll sideways (trackpad / shift + wheel) over the chart or the brush to move the window
+    useEffect(() => {
+        const onWheel = (e) => {
+            const v = liveRef.current;
+            if (!v || !v.brush || !v.zoomed) return;
+            let d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.shiftKey ? e.deltaY : 0;
+            if (!d) return; // plain vertical scroll still scrolls the page
+            if (e.deltaMode === 1) d *= 16;
+            else if (e.deltaMode === 2) d *= e.currentTarget.clientWidth;
+            e.preventDefault();
+            wheelAcc.current += (v.rtl ? -d : d) / v.perPoint;
+            const step = Math.trunc(wheelAcc.current);
+            if (!step) return;
+            wheelAcc.current -= step;
+            const size = v.hi - v.lo;
+            const nl = Math.min(Math.max(v.lo + step, 0), v.last - size);
+            v.lo = nl; // keep it current until the next render, so quick wheel events add up
+            v.hi = nl + size;
+            setWin({ start: nl, end: nl + size >= v.last ? Infinity : nl + size });
+        };
+        const els = [canvasRef.current, brushRef.current].filter(Boolean);
+        els.forEach((el) => el.addEventListener('wheel', onWheel, { passive: false }));
+        return () => els.forEach((el) => el.removeEventListener('wheel', onWheel));
+    }, []);
+
+    const touchMid = () => {
+        const xs = [...touchesRef.current.values()];
+        return xs.reduce((a, b) => a + b, 0) / Math.max(xs.length, 1);
+    };
+
+    const startPan = (x) => {
+        selRef.current = null; // a pan replaces any selection in progress
+        setSel(null);
+        setHovered(null);
+        panRef.current = { x0: x, lo, hi };
+        setPanning(true);
+    };
+
+    const endPan = (e) => {
+        panRef.current = null;
+        setPanning(false);
+        if (e?.currentTarget?.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+    };
+
+    const onCanvasDown = (e) => {
+        if (e.pointerType === 'touch') {
+            touchesRef.current.set(e.pointerId, e.clientX);
+            // two fingers: drag the window along
+            if (zoomed && touchesRef.current.size >= 2) {
+                startPan(touchMid());
+                return;
+            }
+        } else if (zoomed && (e.shiftKey || e.button === 1)) {
+            // shift + drag or middle button: drag the window along
+            e.currentTarget.setPointerCapture(e.pointerId);
+            startPan(e.clientX);
+            e.preventDefault();
+            return;
+        }
+
+        handlePointer(e);
+        if (!brush || count < 2 || e.button > 0) return;
+        const rect = canvasRef.current?.getBoundingClientRect();
+        if (!rect) return;
+        selRef.current = { x0: e.clientX, left: rect.left, width: rect.width, moved: false };
+    };
+
+    const onCanvasMove = (e) => {
+        if (e.pointerType === 'touch' && touchesRef.current.has(e.pointerId)) {
+            touchesRef.current.set(e.pointerId, e.clientX);
+        }
+
+        const p = panRef.current;
+        if (p) {
+            // dragging the content right shows earlier data, so the window moves the other way
+            const x = e.pointerType === 'touch' ? touchMid() : e.clientX;
+            const points = (x - p.x0) / perPoint;
+            shiftWindow(p, Math.round(rtl ? points : -points));
+            return;
+        }
+
+        handlePointer(e);
+        const s = selRef.current;
+        if (!s) return;
+        if (!s.moved) {
+            if (Math.abs(e.clientX - s.x0) < 4) return; // a click is not a selection
+            s.moved = true;
+            e.currentTarget.setPointerCapture(e.pointerId);
+        }
+        setSel({ a: clampTo(s.x0 - s.left, 0, s.width), b: clampTo(e.clientX - s.left, 0, s.width) });
+    };
+
+    const endSelect = (e, commit) => {
+        const s = selRef.current;
+        selRef.current = null;
+        if (!s) return;
+        setSel(null);
+        if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+        if (!commit || !s.moved) return;
+        const i0 = indexAt(s.x0);
+        const i1 = indexAt(e.clientX);
+        if (i0 === null || i1 === null) return;
+        const from = Math.min(i0, i1);
+        const to = Math.max(i0, i1);
+        if (to > from) setWindow(lo + from, lo + to); // indices are relative to the visible window
+    };
+
+    const onCanvasUp = (e, commit) => {
+        if (e.pointerType === 'touch') {
+            touchesRef.current.delete(e.pointerId);
+            if (panRef.current && touchesRef.current.size < 2) endPan(e);
+        } else if (panRef.current) {
+            endPan(e);
+        }
+        endSelect(e, commit);
+    };
+
 
     /* ----- renderers ----- */
 
@@ -1281,29 +1614,34 @@ const CartesianChart = ({
             <div className="chart__plot" style={{ '--chart-marker-rows': markerRows }}>
                 <div
                     ref={canvasRef}
-                    className="chart__canvas"
-                    onPointerMove={handlePointer}
-                    onPointerDown={handlePointer}
+                    className={`chart__canvas ${panning ? 'chart__canvas--pan' : ''}`.trim()}
+                    onPointerMove={onCanvasMove}
+                    onPointerDown={onCanvasDown}
+                    onPointerUp={(e) => onCanvasUp(e, true)}
                     onPointerLeave={handleLeave}
-                    onPointerCancel={dismiss}
+                    onPointerCancel={(e) => {
+                        onCanvasUp(e, false);
+                        dismiss();
+                    }}
+                    onDoubleClick={brush ? () => setWin({ start: 0, end: Infinity }) : undefined} // zoom back out
                 >
                     <div ref={dataRef} className="chart__data">
                         <div className="chart__grid" aria-hidden="true">
                             {hasNeg && <i className="chart__zero" style={{ bottom: `${zero}%` }} />}
-                            {showGrid && ticks.map((t) => (
+                            {showYGrid && ticks.map((t) => (
                                 <i key={t} style={{ bottom: `${zero + (t / span) * 100}%` }} />
                             ))}
-                            {showGrid && hasNeg &&
+                            {showYGrid && hasNeg &&
                                 ticks.map((t) => (
                                     <i key={`-${t}`} style={{ bottom: `${zero - (t / span) * 100}%` }} />
                                 ))}
-                            {showGrid && extra && (
+                            {showYGrid && extra && (
                                 <i
                                     className="chart__grid-extra"
                                     style={{ bottom: `${zero + extra.offset}%`, opacity: isHovering ? 0.25 : 0.5 }}
                                 />
                             )}
-                            {showGrid && hasNeg && extra && (
+                            {showYGrid && hasNeg && extra && (
                                 <i
                                     className="chart__grid-extra"
                                     style={{ bottom: `${zero - extra.offset}%`, opacity: isHovering ? 0.25 : 0.5 }}
@@ -1311,7 +1649,16 @@ const CartesianChart = ({
                             )}
                         </div>
 
-                        {showCursor && cursor && (
+                        {showXGrid && (
+                            <div className={`chart__gridx ${hasBars ? '' : 'chart__gridx--glide'}`.trim()} aria-hidden="true">
+                                {axisLabels.map(({ i }) => (
+                                    <i key={i} style={{ left: leftAt(i) }} />
+                                ))}
+                            </div>
+                        )}
+
+                        {/* x grid is off: it shows for the hovered point only (from the point down to the x axis) */}
+                        {showCursor && !showXGrid && cursor && (
                             <i
                                 className={`chart__cursor ${isHovering && active ? 'chart__cursor--visible' : ''}`.trim()}
                                 style={{ left: cursor.left, top: `${cursor.y}%` }}
@@ -1319,9 +1666,30 @@ const CartesianChart = ({
                             />
                         )}
 
+                        {/* y grid is off: a row for the hovered point only (from the point to the y axis) */}
+                        {showCursor && !showYGrid && cursor &&
+                            guideYs.map((y, n) => (
+                                <i
+                                    key={n}
+                                    className={`chart__guide ${isHovering && active ? 'chart__guide--visible' : ''}`.trim()}
+                                    style={rtl
+                                        ? { left: cursor.left, right: 0, top: `${y}%` }
+                                        : { left: 0, width: cursor.left, top: `${y}%` }}
+                                    aria-hidden="true"
+                                />
+                            ))}
+
                         {/* bars first, curves on top of them */}
                         {hasBars && renderBars()}
                         {hasCurves && renderCurves()}
+
+                        {sel && (
+                            <i
+                                className="chart__selection"
+                                style={{ left: Math.min(sel.a, sel.b), width: Math.abs(sel.b - sel.a) }}
+                                aria-hidden="true"
+                            />
+                        )}
 
                         {barMarker && (
                             <div
@@ -1395,6 +1763,79 @@ const CartesianChart = ({
                         {label}
                     </small>
                 ))}
+            </div>
+
+            {/* always mounted, so turning the brush on / off can transition */}
+            <div
+                ref={brushRef}
+                className={`chart__brush ${brush ? '' : 'chart__brush--hidden'} ${dragging ? 'chart__brush--drag' : ''}`.replace(/\s+/g, ' ').trim()}
+                onPointerDown={onBrushDown}
+                onPointerMove={onBrushMove}
+                onPointerUp={onBrushUp}
+                onPointerCancel={onBrushUp}
+                onKeyDown={onBrushKey}
+            >
+                <svg
+                    className="chart__brush-preview"
+                    viewBox="0 0 100 100"
+                    preserveAspectRatio="none"
+                    aria-hidden="true"
+                    style={rtl ? { transform: 'scaleX(-1)' } : undefined}
+                >
+                    {brushShapes?.bars.map((b, n) => (
+                        <rect
+                            key={n}
+                            className={`chart__brush-bar ${colors[b.k]?.className ?? ''}`.trim()}
+                            style={colors[b.k]?.style}
+                            x={b.x}
+                            y={b.y}
+                            width={b.w}
+                            height={b.h}
+                        />
+                    ))}
+                    {brushShapes?.curves.map(({ k, line, area, dashed }) => (
+                        <g key={k} className={colors[k]?.className || undefined} style={colors[k]?.style}>
+                            {area && <path d={area} className="chart__brush-area" />}
+                            {line && (
+                                <path
+                                    d={line}
+                                    className={`chart__brush-line ${dashed ? 'chart__brush-line--dashed' : ''}`.trim()}
+                                    vectorEffect="non-scaling-stroke"
+                                />
+                            )}
+                        </g>
+                    ))}
+                </svg>
+
+                <i className="chart__brush-shade" style={{ insetInlineStart: 0, width: `${brushLeft}%` }} />
+                <i className="chart__brush-shade" style={{ insetInlineEnd: 0, width: `${brushRight}%` }} />
+
+                <div
+                    className="chart__brush-window"
+                    data-part="window"
+                    style={{ insetInlineStart: `${brushLeft}%`, insetInlineEnd: `${brushRight}%` }}
+                >
+                    <span
+                        className="chart__brush-handle chart__brush-handle--start"
+                        data-part="start"
+                        role="slider"
+                        tabIndex={brush ? 0 : -1}
+                        aria-label="Range start"
+                        aria-valuemin={0}
+                        aria-valuemax={last}
+                        aria-valuenow={lo}
+                    />
+                    <span
+                        className="chart__brush-handle chart__brush-handle--end"
+                        data-part="end"
+                        role="slider"
+                        tabIndex={brush ? 0 : -1}
+                        aria-label="Range end"
+                        aria-valuemin={0}
+                        aria-valuemax={last}
+                        aria-valuenow={hi}
+                    />
+                </div>
             </div>
         </div>
     );

@@ -12,7 +12,6 @@ import {
 import { ChevronDown, Menu, Search as SearchIcon } from 'lucide-react';
 
 import { Search } from '../search/Search';
-import { Tag } from '../tag/Tag';
 import { Separator } from '../separator/separator';
 import './Sidebar.scss';
 
@@ -232,7 +231,10 @@ export function SidebarGroup({ title, children, className }) {
  * A menu item. Give it children (more <SidebarItem>s) to make a submenu / folder.
  *
  * Props: icon, label, href, active, badge, disabled, onClick, defaultOpen,
- *        as (e.g. a router <Link>)
+ *        as (e.g. a router <Link>),
+ *        openIcon (shown instead of `icon` while the submenu is open, with a cross-fade;
+ *                  e.g. icon={<Folder />} openIcon={<FolderOpen />}),
+ *        color (any CSS color or var(--token); tints the icon, works at any depth)
  */
 export function SidebarItem({
     icon,
@@ -244,6 +246,9 @@ export function SidebarItem({
     onClick,
     defaultOpen = false,
     as,
+    openIcon,
+    color,
+    style,
     children,
     className,
     ...rest
@@ -262,6 +267,8 @@ export function SidebarItem({
     const visible = !searching || ancestorMatched || selfMatch || subMatch;
     // while searching, matching submenus open themselves
     const isOpen = searching ? hasSub && (selfMatch || subMatch || ancestorMatched) : open;
+    // what the person actually sees: on the icon rail a folder always reads as closed
+    const showOpen = hasSub && isOpen && expanded;
 
     if (!visible) return null;
 
@@ -292,6 +299,7 @@ export function SidebarItem({
                 href={href}
                 type={Comp === 'button' ? 'button' : undefined}
                 disabled={Comp === 'button' ? disabled : undefined}
+                style={color ? { ...style, '--sb-item-color': color } : style}
                 data-active={active || undefined}
                 aria-current={active ? 'page' : undefined}
                 aria-expanded={hasSub ? isOpen && expanded : undefined}
@@ -300,10 +308,26 @@ export function SidebarItem({
                 {...rest}
                 onClick={handleClick}
             >
-                {icon && <span className="sb__icon">{icon}</span>}
+                {icon && (
+                    <span className="sb__icon">
+                        {openIcon && hasSub ? (
+                            <>
+                                {/* both faces stay mounted and cross-fade, so the swap animates */}
+                                <span className="sb__icon-face" data-on={!showOpen || undefined}>
+                                    {icon}
+                                </span>
+                                <span className="sb__icon-face" data-on={showOpen || undefined} aria-hidden={!showOpen}>
+                                    {openIcon}
+                                </span>
+                            </>
+                        ) : (
+                            icon
+                        )}
+                    </span>
+                )}
                 <small className="sb__label">{label}</small>
                 {badge != null && expanded && (
-                    <Tag classname="sb__badge" color="red" label={badge} />
+                    <small className="sb__badge">{badge}</small>
                 )}
                 {hasSub && <ChevronDown className="sb__chev" size={16} data-open={isOpen || undefined} />}
             </Comp>
@@ -333,6 +357,25 @@ const clamp = (n, min, max) => Math.min(Math.max(n, min), max);
 const computeMaxWidth = (min, ratio) =>
     typeof window === 'undefined' ? min : Math.max(min, Math.round(window.innerWidth * ratio));
 
+/** Remembered size is stored as { width } or { max: true } ("always the largest allowed width"). */
+const readSize = (key) => {
+    if (!key || typeof window === 'undefined') return null;
+    try {
+        return JSON.parse(window.localStorage.getItem(key));
+    } catch {
+        return null;
+    }
+};
+
+const writeSize = (key, value) => {
+    if (!key || typeof window === 'undefined') return;
+    try {
+        window.localStorage.setItem(key, JSON.stringify(value));
+    } catch {
+        /* storage unavailable (private mode, quota): the size just isn't remembered */
+    }
+};
+
 function SidebarBody({
     children,
     footer,
@@ -345,6 +388,7 @@ function SidebarBody({
     expandOnHover = false,
     openWidth = 224, // minimum + initial width of the open sidebar
     resizable = true,
+    storageKey = 'sb-width', // localStorage key for the remembered width; null/false disables it
     maxWidthRatio = 0.2, // max open width as a fraction of the viewport width
     buttonSize = 32,
     partialPadding = 8,
@@ -358,7 +402,16 @@ function SidebarBody({
     const timer = useRef(null);
     const asideRef = useRef(null);
     const [hovered, setHovered] = useState(false);
-    const [width, setWidth] = useState(openWidth);
+    // `width` is Infinity when the user chose the maximum: it then keeps following the
+    // largest allowed width, so "max" is still max after a reload or a window resize.
+    const [width, setWidth] = useState(() => {
+        const saved = readSize(storageKey);
+        if (saved?.max) return Infinity;
+        return Number.isFinite(saved?.width) ? saved.width : openWidth;
+    });
+    useEffect(() => {
+        writeSize(storageKey, width === Infinity ? { max: true } : { width });
+    }, [storageKey, width]);
     const [resizing, setResizing] = useState(false);
     const [maxWidth, setMaxWidth] = useState(() => computeMaxWidth(openWidth, maxWidthRatio));
     const openW = clamp(width, openWidth, maxWidth);
@@ -451,6 +504,10 @@ function SidebarBody({
         };
     }, [resizing]);
 
+    /** Reaching the maximum is remembered as "max", anything else as a pixel width. */
+    const commitWidth = (next) =>
+        setWidth(next >= maxWidth ? Infinity : clamp(next, openWidth, maxWidth));
+
     const onResizeStart = (e) => {
         if (e.button !== undefined && e.button !== 0) return;
         e.preventDefault();
@@ -462,7 +519,7 @@ function SidebarBody({
         const rect = asideRef.current.getBoundingClientRect();
         // the panel hangs off its anchor edge; the width is the distance from that edge
         const next = anchoredLeft() ? e.clientX - rect.left : rect.right - e.clientX;
-        setWidth(clamp(next, openWidth, maxWidth));
+        commitWidth(next);
     };
     const onResizeEnd = (e) => {
         if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
@@ -481,7 +538,7 @@ function SidebarBody({
         }[e.key];
         if (next === undefined) return;
         e.preventDefault();
-        setWidth(clamp(next, openWidth, maxWidth));
+        commitWidth(next);
     };
 
     const focusSearch = () => {
@@ -550,7 +607,14 @@ function SidebarBody({
                     data-floating={floating}
                 >
                     {/* top: scrollable */}
-                    <div className="sb__scroll">
+                    <div
+                        className="sb__scroll"
+                        // this area only scrolls vertically; if focus or layout changes ever nudge it
+                        // sideways (RTL can scroll to negative offsets), snap it back
+                        onScroll={(e) => {
+                            if (e.currentTarget.scrollLeft !== 0) e.currentTarget.scrollLeft = 0;
+                        }}
+                    >
                         <div className="sb__header">
                             {showToggle && (
                                 <button

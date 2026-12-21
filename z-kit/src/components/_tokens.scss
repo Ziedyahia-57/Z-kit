@@ -1,6 +1,8 @@
 @use 'sass:color';
 @import url('https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,100..900&display=swap');
 
+$font-family: 'Inter', system-ui, -apple-system, sans-serif;
+
 //primary color
 $primary-color: #0667F9;
 $info-color: #06d0f9;
@@ -117,7 +119,7 @@ $gray-shades: (
     h#{$i} {
         font-size: 1rem * pow(1.25, 7 - $i);
         font-weight: 500;
-        font-family: 'Inter', system-ui, sans-serif;
+        font-family: $font-family;
         -webkit-font-smoothing: antialiased;
         margin: 0;
     }
@@ -127,7 +129,7 @@ p,
 span {
     font-size: 1rem;
     font-weight: 300;
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    font-family: $font-family;
     -webkit-font-smoothing: antialiased;
     margin: 0;
     transition: color 0.2s ease;
@@ -137,13 +139,13 @@ input,
 textarea {
     font-size: 1rem;
     font-weight: 300;
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    font-family: $font-family;
 }
 
 small {
     font-size: 0.8rem;
     font-weight: 300;
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    font-family: $font-family;
     margin: 0;
     transition: color 0.2s ease;
 }

@@ -20,7 +20,7 @@ $button-sizes: (
     cursor: pointer;
     line-height: 100%;
     font-weight: 300;
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    font-family: tokens.$font-family;
 
     transition: color 0.2s ease,
         background-color 0.2s ease,

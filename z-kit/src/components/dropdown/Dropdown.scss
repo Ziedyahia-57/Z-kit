@@ -4,7 +4,7 @@
 @mixin dropdown-inner-styles {
     .dropdown-group {
         font-size: 1rem;
-        font-family: 'Inter', system-ui, -apple-system, sans-serif;
+        font-family: tokens.$font-family;
         margin: 0;
         transition: color 0.2s ease;
         color: var(--gray-700);

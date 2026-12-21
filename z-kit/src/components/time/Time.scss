@@ -388,7 +388,7 @@ $ampm-btn-width: 30px; // Approximate width of AM/PM button
         line-height: 1.2;
         font-size: 1rem;
         font-weight: 300;
-        font-family: 'Inter', system-ui, -apple-system, sans-serif;
+        font-family: tokens.$font-family;
         color: var(--gray-950);
         padding-inline-start: 16px;
         user-select: none;

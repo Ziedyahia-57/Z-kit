@@ -1,19 +1,25 @@
 import { useEffect, useState } from 'react';
 
 import {
+    Archive,
     ArrowLeftRight,
     Blocks,
+    BookOpen,
     Briefcase,
     CheckCircle2,
     Coffee,
     CreditCard,
     Folder,
+    FolderOpen,
     Footprints,
+    Globe,
     Headphones,
     Home,
     Inbox,
     Lamp,
+    Lightbulb,
     LineChart,
+    ListOrdered,
     MessageSquare,
     MessageSquarePlus,
     Moon,
@@ -26,10 +32,12 @@ import {
     Send,
     Settings,
     Shirt,
+    Smartphone,
     Sparkle,
     Sun,
     Trash2,
     User,
+    Users,
     Workflow,
 } from 'lucide-react';
 
@@ -52,6 +60,16 @@ const GAP = 8;
 const SPACE = 16;
 
 const SOFT_BORDER = '1px solid color-mix(in srgb, currentColor 15%, transparent)';
+
+/** Icon colors for <SidebarItem color="…">. Any CSS color or token works; these fall back to hex. */
+const COLOR = {
+    blue: 'var(--blue-500, #3b82f6)',
+    green: 'var(--green-500, #22c55e)',
+    orange: 'var(--orange-500, #f97316)',
+    violet: 'var(--violet-500, #8b5cf6)',
+    pink: 'var(--pink-500, #ec4899)',
+    gray: 'var(--gray-500, #737373)',
+};
 
 /* -------------------------------------------------------------------------- */
 /*  Dark mode backdrop                                                        */
@@ -112,6 +130,7 @@ const STRINGS = {
         inbox: 'Inbox',
         agents: 'Agents',
         statistics: 'Statistics',
+        general: 'General',
         toolsAndFolders: 'Tools & Folders',
         toolbox: 'Toolbox',
         tasks: 'Tasks',
@@ -195,6 +214,7 @@ const STRINGS = {
         inbox: 'الوارد',
         agents: 'الوكلاء',
         statistics: 'الإحصائيات',
+        general: 'عام',
         toolsAndFolders: 'الأدوات والمجلدات',
         toolbox: 'صندوق الأدوات',
         tasks: 'المهام',
@@ -449,7 +469,7 @@ function Shell({
 function TopMenu({ withFolders, t }) {
     return (
         <SidebarMenu>
-            <SidebarGroup>
+            <SidebarGroup title={t.general}>
                 <SidebarItem icon={ico(Home)} label={t.home} />
                 <SidebarItem icon={ico(Inbox)} label={t.inbox} badge="+9" />
                 <SidebarItem icon={ico(Sparkle)} label={t.agents} active />
@@ -462,14 +482,20 @@ function TopMenu({ withFolders, t }) {
                 <SidebarItem icon={ico(Workflow)} label={t.workflows} />
 
                 {withFolders ? (
-                    <SidebarItem icon={ico(Folder)} label={t.folders} defaultOpen>
-                        <SidebarItem label={t.projects} defaultOpen>
-                            <SidebarItem label={t.websiteRedesign} />
-                            <SidebarItem label={t.mobileApp} />
+                    <SidebarItem icon={ico(Folder)} openIcon={ico(FolderOpen)} label={t.folders} defaultOpen>
+                        <SidebarItem
+                            icon={ico(Folder)}
+                            openIcon={ico(FolderOpen)}
+                            color={COLOR.blue}
+                            label={t.projects}
+                            defaultOpen
+                        >
+                            <SidebarItem icon={ico(Globe)} color={COLOR.violet} label={t.websiteRedesign} />
+                            <SidebarItem icon={ico(Smartphone)} color={COLOR.green} label={t.mobileApp} />
                         </SidebarItem>
 
-                        <SidebarItem label={t.sharedWithMe} />
-                        <SidebarItem label={t.archive} />
+                        <SidebarItem icon={ico(Users)} color={COLOR.orange} label={t.sharedWithMe} />
+                        <SidebarItem icon={ico(Archive)} color={COLOR.gray} label={t.archive} />
                     </SidebarItem>
                 ) : (
                     <SidebarItem icon={ico(Folder)} label={t.folders} />
@@ -621,12 +647,23 @@ function ChatDemo(args) {
             </SidebarGroup>
 
             <SidebarGroup title={t.chatProjects}>
-                <SidebarItem icon={ico(Folder)} label={c.thesis} defaultOpen>
-                    <SidebarItem label={c.thesisSources} />
-                    <SidebarItem label={c.thesisOutline} />
+                <SidebarItem
+                    icon={ico(Folder)}
+                    openIcon={ico(FolderOpen)}
+                    color={COLOR.blue}
+                    label={c.thesis}
+                    defaultOpen
+                >
+                    <SidebarItem icon={ico(BookOpen)} color={COLOR.violet} label={c.thesisSources} />
+                    <SidebarItem icon={ico(ListOrdered)} color={COLOR.green} label={c.thesisOutline} />
                 </SidebarItem>
-                <SidebarItem icon={ico(Folder)} label={c.sideProject}>
-                    <SidebarItem label={c.sideProjectNames} />
+                <SidebarItem
+                    icon={ico(Folder)}
+                    openIcon={ico(FolderOpen)}
+                    color={COLOR.pink}
+                    label={c.sideProject}
+                >
+                    <SidebarItem icon={ico(Lightbulb)} color={COLOR.orange} label={c.sideProjectNames} />
                 </SidebarItem>
             </SidebarGroup>
         </SidebarMenu>
@@ -879,13 +916,13 @@ export const WithSubmenusRTL = {
 export const AIChat = {
     name: 'AI chat',
     render: (args) => <ChatDemo {...args} />,
-    args: { search: false },
+    args: { searchPlaceholder: 'Search chats...' },
 };
 
 export const AIChatRTL = {
     name: 'AI chat (rtl)',
     render: (args) => <ChatDemo {...args} />,
-    args: { ...RTL_ARGS, search: false },
+    args: { ...RTL_ARGS, searchPlaceholder: 'بحث في المحادثات...' },
 };
 
 /* -------------------------------------------------------------------------- */
@@ -895,11 +932,11 @@ export const AIChatRTL = {
 export const ShoppingCart = {
     name: 'Shopping cart',
     render: (args) => <CartDemo {...args} />,
-    args: { side: 'end', search: false },
+    args: { side: 'end', searchPlaceholder: 'Search cart...' },
 };
 
 export const ShoppingCartRTL = {
     name: 'Shopping cart (rtl)',
     render: (args) => <CartDemo {...args} />,
-    args: { ...RTL_ARGS, side: 'end', search: false },
+    args: { ...RTL_ARGS, side: 'end', searchPlaceholder: 'بحث في السلة...' },
 };

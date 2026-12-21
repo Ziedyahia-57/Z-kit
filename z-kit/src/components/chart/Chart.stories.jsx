@@ -455,8 +455,10 @@ const RandomChart = ({
     startColor,
     showXAxis,
     showYAxis,
-    showGrid,
+    showXGrid,
+    showYGrid,
     showCursor,
+    brush,
     headroom,
     negative = false,
     containerWidth,
@@ -524,8 +526,10 @@ const RandomChart = ({
                         series={series}
                         showXAxis={showXAxis}
                         showYAxis={showYAxis}
-                        showGrid={showGrid}
+                        showXGrid={showXGrid}
+                        showYGrid={showYGrid}
                         showCursor={showCursor}
+                        brush={brush}
                         headroom={headroom}
                     />
                 </StoryCard>
@@ -811,15 +815,27 @@ const chartArgTypes = {
         table: { category: 'Display' },
     },
 
-    showGrid: {
+    showXGrid: {
         control: 'boolean',
-        description: 'Dashed grid rows',
+        description: 'Vertical dashed lines. When off, the hovered point still shows its own',
+        table: { category: 'Display' },
+    },
+
+    showYGrid: {
+        control: 'boolean',
+        description: 'Horizontal dashed rows. When off, the hovered point still shows its own',
         table: { category: 'Display' },
     },
 
     showCursor: {
         control: 'boolean',
-        description: 'Vertical guide from the hovered point to the x axis',
+        description: 'Hover guides for the grids that are switched off',
+        table: { category: 'Display' },
+    },
+
+    brush: {
+        control: 'boolean',
+        description: 'Range brush under the chart (drag its edges or window), and drag a zone on the chart itself to zoom. Once zoomed: scroll sideways, shift + drag or two fingers to move the zone. Double-click the chart to reset',
         table: { category: 'Display' },
     },
 
@@ -883,7 +899,7 @@ const hbarArgTypes = {
 
 const heatmapArgTypes = {
     cols: {
-        control: { type: 'range', min: 6, max: 52, step: 1 },
+        control: { type: 'range', min: 6, max: 40, step: 1 },
         description: 'Data points per series (columns)',
     },
 
@@ -927,8 +943,10 @@ const defaultChartArgs = {
     startColor: 'blue',
     showXAxis: true,
     showYAxis: false,
-    showGrid: true,
+    showXGrid: false,
+    showYGrid: true,
     showCursor: true,
+    brush: false,
     headroom: 1,
 };
 
@@ -978,8 +996,10 @@ const createChartStory = (displayName, chartType, { labels = EN_LABELS, cards = 
             startColor={a.startColor}
             showXAxis={a.showXAxis}
             showYAxis={a.showYAxis}
-            showGrid={a.showGrid}
+            showXGrid={a.showXGrid}
+            showYGrid={a.showYGrid}
             showCursor={a.showCursor}
+            brush={a.brush}
             headroom={a.headroom}
             containerWidth={a.containerWidth}
             containerHeight={a.containerHeight}
@@ -1068,6 +1088,11 @@ export const areaChart = createChartStory('Area chart', 'area');
 
 export const barChart = createChartStory('Bar chart', 'bar');
 
+// Several independent stack groups ('revenue' and 'expenses') side by side
+export const barChartDualStack = createChartStory('Bar chart (two stack groups)', 'bar', {
+    args: { stackMode: 'dual', seriesCount: 4 },
+});
+
 // Bars, lines (some dashed) and areas in one chart
 export const mixedChart = createChartStory('Mixed chart', 'bar', {
     args: { mixed: true, stackMode: 'dual', seriesCount: 5 },
@@ -1078,6 +1103,10 @@ export const radialChart = createRadialStory('Radial chart');
 export const hbarChart = createHBarStory('Hbar chart');
 
 export const heatmapChart = createHeatmapStory('Heatmap chart');
+
+export const hbarChartDualStack = createHBarStory('Hbar chart (two stack groups)', {
+    args: { stackMode: 'dual', data: [450, 360, 200, 280] },
+});
 
 // RTL stories
 

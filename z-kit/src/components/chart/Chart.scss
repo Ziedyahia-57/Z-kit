@@ -35,6 +35,13 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
     }
 }
 
+// a grid line / axis label that appears because a point was added
+@keyframes chart-grid-in {
+    from {
+        opacity: 0;
+    }
+}
+
 @keyframes chart-cell-in {
     from {
         opacity: 0;
@@ -72,6 +79,7 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
     --chart-group-gap: 2px;
     --chart-bar-gap: #{$bar-gap};
     --chart-hbar-h: 12px;
+    --chart-brush-h: 56px;
 
     // heatmap cells: fixed size (the legend swatches use the same value) and gap
     --chart-heat-cell: 10px;
@@ -97,7 +105,7 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
         --chart-area-bottom: var(--gray-950);
         --chart-marker: var(--gray-50);
 
-        --chart-heat-empty: var(--gray-900);
+        --chart-heat-empty: var(--gray-800);
         --chart-heat-1: var(--gray-700);
         --chart-heat-2: var(--gray-600);
         --chart-heat-3: var(--gray-500);
@@ -189,6 +197,11 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
         -webkit-tap-highlight-color: transparent;
     }
 
+    // the window is being dragged along (shift / middle button / two fingers)
+    &__canvas--pan {
+        cursor: grabbing;
+    }
+
     // x axis baseline: spans the canvas only, so it ends where it meets the y axis.
     // With negatives the solid zero line does this job instead.
     &__canvas::after {
@@ -242,7 +255,39 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
                     #000 0 var(--dash),
                     transparent var(--dash) calc(var(--dash) + var(--gap)));
             transition: background-color 0.2s ease, bottom 0.3s ease;
+            animation: chart-grid-in 0.3s ease backwards;
         }
+    }
+
+    // x grid: one vertical dashed line per x-axis label
+    &__gridx {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+
+        i {
+            --dash: 8px;
+            --gap: 6px;
+
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            width: 1px;
+            transform: translateX(-50%);
+            background-color: var(--chart-grid);
+            -webkit-mask-image: repeating-linear-gradient(to bottom,
+                    #000 0 var(--dash),
+                    transparent var(--dash) calc(var(--dash) + var(--gap)));
+            mask-image: repeating-linear-gradient(to bottom,
+                    #000 0 var(--dash),
+                    transparent var(--dash) calc(var(--dash) + var(--gap)));
+            animation: chart-grid-in 0.3s ease backwards;
+        }
+    }
+
+    // without bars the curves tween (ease-out cubic, 300ms): the lines follow them
+    &__gridx--glide i {
+        transition: left 0.3s cubic-bezier(0.215, 0.61, 0.355, 1);
     }
 
     // the extra row and label fade in and out instead of snapping
@@ -282,6 +327,27 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
             opacity: 0.6;
             // short ease-out so it keeps up with fast pointer movement
             transition: opacity 0.18s ease, left 0.12s cubic-bezier(0.2, 0, 0, 1);
+        }
+    }
+
+    // horizontal hover guide (y grid off): from the hovered point to the y axis. Sits behind bars and curves.
+    &__guide {
+        position: absolute;
+        height: 0;
+        border-top: 1px dashed var(--chart-muted);
+        transform: translateY(-50%);
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 0.18s ease;
+
+        &--visible {
+            opacity: 0.6;
+            // short ease-out so it keeps up with fast pointer movement
+            transition:
+                opacity 0.18s ease,
+                top 0.12s cubic-bezier(0.2, 0, 0, 1),
+                left 0.12s cubic-bezier(0.2, 0, 0, 1),
+                width 0.12s cubic-bezier(0.2, 0, 0, 1);
         }
     }
 
@@ -435,7 +501,7 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
     }
 
     &__marker-sub {
-        color: var(--chart-text);
+        color: var(--chart-muted);
         font-size: 0.6875rem;
     }
 
@@ -488,6 +554,7 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
             line-height: 1;
             white-space: nowrap;
             transition: bottom 0.3s ease;
+            animation: chart-grid-in 0.3s ease backwards;
         }
     }
 
@@ -544,6 +611,154 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
     // keep the labels aligned with the canvas when the y axis is shown
     &--yaxis &__axis {
         margin-inline-start: var(--chart-y-w);
+    }
+
+    // zone being selected by dragging on the chart (brush only)
+    &__selection {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        border-radius: 2px;
+        border-inline: 1px dashed var(--chart-muted);
+        background-color: color-mix(in srgb, var(--chart-text) 8%, transparent);
+        pointer-events: none;
+    }
+
+    // ---------- brush ----------
+    // a range selector: the whole data as thin lines, a window over the part that is shown
+    &__brush {
+        position: relative;
+        flex: 0 0 auto;
+        height: var(--chart-brush-h);
+        margin-top: 0.75rem;
+        cursor: pointer;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-tap-highlight-color: transparent;
+        transition: height 0.3s ease, margin-top 0.3s ease, margin-inline-start 0.3s ease, opacity 0.3s ease;
+
+        // track background
+        &::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: 6px;
+            background-color: color-mix(in srgb, var(--chart-grid) 40%, transparent);
+            pointer-events: none;
+        }
+
+        &--hidden {
+            height: 0;
+            margin-top: 0;
+            opacity: 0;
+            overflow: hidden;
+            pointer-events: none;
+        }
+    }
+
+    &--yaxis &__brush {
+        margin-inline-start: var(--chart-y-w);
+    }
+
+    &__brush-preview {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+        pointer-events: none;
+    }
+
+    // the strip draws the data like the chart does: bars, areas and lines
+    &__brush-bar {
+        fill: var(--chart-bar-l2);
+    }
+
+    &__brush-area {
+        fill: var(--chart-area-top);
+        fill-opacity: 0.22;
+        stroke: none;
+    }
+
+    &__brush-line {
+        fill: none;
+        stroke: var(--chart-line);
+        stroke-width: 1px;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+
+        &--dashed {
+            stroke-dasharray: 3 3;
+        }
+    }
+
+    // dims everything outside the window
+    &__brush-shade {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        border-radius: 6px;
+        background-color: color-mix(in srgb, var(--chart-grid) 70%, transparent);
+        pointer-events: none;
+        transition: width 0.2s ease;
+    }
+
+    &__brush-window {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        border-radius: 4px;
+        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--chart-muted) 70%, transparent);
+        cursor: grab;
+        transition: inset-inline-start 0.2s ease, inset-inline-end 0.2s ease;
+    }
+
+    // while dragging the window sticks to the pointer
+    &__brush--drag {
+        cursor: grabbing;
+
+        .chart__brush-window,
+        .chart__brush-shade {
+            transition: none;
+            cursor: grabbing;
+        }
+    }
+
+    // 12px wide hit area, centred on the window edge
+    &__brush-handle {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        width: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: ew-resize;
+        outline: none;
+
+        &--start {
+            inset-inline-start: -6px;
+        }
+
+        &--end {
+            inset-inline-end: -6px;
+        }
+
+        &::after {
+            content: '';
+            width: 4px;
+            height: 14px;
+            border-radius: 2px;
+            background-color: var(--chart-muted);
+            transition: background-color 0.2s ease, height 0.2s ease;
+        }
+
+        &:hover::after,
+        &:focus-visible::after {
+            height: 18px;
+            background-color: var(--chart-text);
+        }
     }
 
     // ---------- radial ----------
@@ -765,11 +980,9 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
     &__heat {
         flex: 1 1 auto;
         min-height: 0;
-        margin: 16px 0;
         display: flex;
         align-items: center;
         justify-content: center;
-        transition: --heat-cols 0.3s ease; // the grid grows / shrinks smoothly
     }
 
     &__heat-frame {
@@ -1019,6 +1232,8 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
         &__marker-label--stack,
         &__cursor,
         &__cursor--visible,
+        &__guide,
+        &__guide--visible,
         &__cell,
         &__heat,
         &__heat-yaxis,
@@ -1035,6 +1250,20 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
 
         &__cell--enter {
             animation: none;
+        }
+
+        &__grid i,
+        &__gridx i,
+        &__yaxis small {
+            animation: none;
+        }
+
+        &__gridx--glide i,
+        &__brush,
+        &__brush-window,
+        &__brush-shade,
+        &__brush-handle::after {
+            transition: none;
         }
     }
 }
