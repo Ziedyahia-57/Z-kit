@@ -79,7 +79,7 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
     --chart-group-gap: 2px;
     --chart-bar-gap: #{$bar-gap};
     --chart-hbar-h: 12px;
-    --chart-brush-h: 56px;
+    --chart-brush-h: 40px;
 
     // heatmap cells: fixed size (the legend swatches use the same value) and gap
     --chart-heat-cell: 10px;
