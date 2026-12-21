@@ -29,7 +29,7 @@ const withRTLControl = (Story, context) => {
     const { rtl = false } = context.args;
 
     return (
-        <div className={rtl ? "rtl" : ""}>
+        <div className={rtl ? "rtl" : ""} style={{ width: 200 }}>
             <Story />
         </div>
     );

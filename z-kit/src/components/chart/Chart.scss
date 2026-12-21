@@ -299,13 +299,6 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
         transition: opacity 0.2s ease, bottom 0.3s ease;
     }
 
-    // negative: reserve the same zone below the canvas, so the extra row fits there
-    // and the zero line stays centered
-    &--negative &__data,
-    &--negative &__yaxis {
-        bottom: var(--chart-top);
-    }
-
     // the axis at zero: solid, unlike the dashed grid rows
     &__grid &__zero {
         -webkit-mask-image: none;

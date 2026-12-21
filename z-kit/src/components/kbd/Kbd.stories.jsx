@@ -116,15 +116,10 @@ export const AllVariants = {
                     {singleShortcut}
                 </Kbd>
 
-
-
-
                 <KbdGroup>
                     <Kbd mode={mode}>{group1Shortcut1}</Kbd>
                     <Kbd mode={mode}>{group1Shortcut2}</Kbd>
                 </KbdGroup>
-
-
 
                 <KbdGroup>
                     <Kbd mode={mode}>{group2Shortcut1}</Kbd>
@@ -164,15 +159,10 @@ export const AllVariantsRTL = {
                     {singleShortcut}
                 </Kbd>
 
-
-
-
                 <KbdGroup>
                     <Kbd mode={mode}>{group1Shortcut1}</Kbd>
                     <Kbd mode={mode}>{group1Shortcut2}</Kbd>
                 </KbdGroup>
-
-
 
                 <KbdGroup>
                     <Kbd mode={mode}>{group2Shortcut1}</Kbd>

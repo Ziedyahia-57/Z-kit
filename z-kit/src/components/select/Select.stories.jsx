@@ -107,23 +107,23 @@ export const select = {
                 <Dropdown maxHeight={250}>
                     <DropdownGroup>
                         <GroupTitle>Fruits</GroupTitle>
-                        <GroupItem mode="icons" shortcut="ctrl a">
+                        <GroupItem mode="icon" shortcut="ctrl a">
                             <Disc color="red" />Apple</GroupItem>
-                        <GroupItem mode="icons" shortcut="ctrl o"><Disc color="orange" />Orange</GroupItem>
-                        <GroupItem mode="icons" shortcut="ctrl b"><Disc color="yellow" />Banana</GroupItem>
+                        <GroupItem mode="icon" shortcut="ctrl o"><Disc color="orange" />Orange</GroupItem>
+                        <GroupItem mode="icon" shortcut="ctrl b"><Disc color="yellow" />Banana</GroupItem>
                     </DropdownGroup>
                     <DropdownGroup>
                         <GroupTitle>Vegetables</GroupTitle>
-                        <GroupItem mode="icons" shortcut="ctrl c"><Disc color="lime" />Carrot</GroupItem>
-                        <GroupItem mode="icons" shortcut="ctrl r"><Disc color="green" />Broccoli</GroupItem>
-                        <GroupItem mode="icons" shortcut="ctrl s"><Disc color="lightBlue" />Spinach</GroupItem>
+                        <GroupItem mode="icon" shortcut="ctrl c"><Disc color="lime" />Carrot</GroupItem>
+                        <GroupItem mode="icon" shortcut="ctrl r"><Disc color="green" />Broccoli</GroupItem>
+                        <GroupItem mode="icon" shortcut="ctrl s"><Disc color="lightBlue" />Spinach</GroupItem>
                     </DropdownGroup>
                     <DropdownGroup>
                         <GroupTitle>Dairy</GroupTitle>
-                        <GroupItem mode="icons" shortcut="ctrl a"><Disc color="primary" />Milk</GroupItem>
-                        <GroupItem mode="icons" shortcut="ctrl o"><Disc color="purple" />Cheese</GroupItem>
-                        <GroupItem mode="icons" shortcut="ctrl b"><Disc color="pink" />Butter</GroupItem>
-                        <GroupItem mode="icons" shortcut="ctrl b"><Disc color="gray" />Cream</GroupItem>
+                        <GroupItem mode="icon" shortcut="ctrl a"><Disc color="primary" />Milk</GroupItem>
+                        <GroupItem mode="icon" shortcut="ctrl o"><Disc color="purple" />Cheese</GroupItem>
+                        <GroupItem mode="icon" shortcut="ctrl b"><Disc color="pink" />Butter</GroupItem>
+                        <GroupItem mode="icon" shortcut="ctrl b"><Disc color="gray" />Cream</GroupItem>
                     </DropdownGroup>
                 </Dropdown>
             </DropdownWrapper>
@@ -152,42 +152,42 @@ export const selectRTL = {
                 <Dropdown maxHeight={250}>
                     <DropdownGroup>
                         <GroupTitle>الفواكه</GroupTitle>
-                        <GroupItem mode="icons" shortcut="ctrl a">
+                        <GroupItem mode="icon" shortcut="ctrl a">
                             <Disc color="red" />تفاح
                         </GroupItem>
-                        <GroupItem mode="icons" shortcut="ctrl o">
+                        <GroupItem mode="icon" shortcut="ctrl o">
                             <Disc color="orange" />برتقال
                         </GroupItem>
-                        <GroupItem mode="icons" shortcut="ctrl b">
+                        <GroupItem mode="icon" shortcut="ctrl b">
                             <Disc color="yellow" />موز
                         </GroupItem>
                     </DropdownGroup>
 
                     <DropdownGroup>
                         <GroupTitle>الخضروات</GroupTitle>
-                        <GroupItem mode="icons" shortcut="ctrl c">
+                        <GroupItem mode="icon" shortcut="ctrl c">
                             <Disc color="lime" />جزر
                         </GroupItem>
-                        <GroupItem mode="icons" shortcut="ctrl r">
+                        <GroupItem mode="icon" shortcut="ctrl r">
                             <Disc color="green" />بروكلي
                         </GroupItem>
-                        <GroupItem mode="icons" shortcut="ctrl s">
+                        <GroupItem mode="icon" shortcut="ctrl s">
                             <Disc color="lightBlue" />سبانخ
                         </GroupItem>
                     </DropdownGroup>
 
                     <DropdownGroup>
                         <GroupTitle>منتجات الألبان</GroupTitle>
-                        <GroupItem mode="icons" shortcut="ctrl a">
+                        <GroupItem mode="icon" shortcut="ctrl a">
                             <Disc color="primary" />حليب
                         </GroupItem>
-                        <GroupItem mode="icons" shortcut="ctrl o">
+                        <GroupItem mode="icon" shortcut="ctrl o">
                             <Disc color="purple" />جبن
                         </GroupItem>
-                        <GroupItem mode="icons" shortcut="ctrl b">
+                        <GroupItem mode="icon" shortcut="ctrl b">
                             <Disc color="pink" />زبدة
                         </GroupItem>
-                        <GroupItem mode="icons" shortcut="ctrl b">
+                        <GroupItem mode="icon" shortcut="ctrl b">
                             <Disc color="gray" />قشطة
                         </GroupItem>
                     </DropdownGroup>
