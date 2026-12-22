@@ -30,6 +30,20 @@ import './Chart.scss';
 
 /* ---------- helpers ---------- */
 
+// Compact numeric labels: 1,200 -> 1.2k; 1,500,000 -> 1.5m.
+const formatCompactNumber = (value) => {
+    const number = Number(value);
+    if (!Number.isFinite(number)) return String(value);
+
+    return new Intl.NumberFormat('en', {
+        notation: 'compact',
+        compactDisplay: 'short',
+        maximumFractionDigits: 1,
+    })
+        .format(number)
+        .replace(/([KMBT])$/, (_, suffix) => suffix.toLowerCase());
+};
+
 // Smooth curve through points (Catmull-Rom -> cubic bezier)
 const buildSmoothPath = (points, t = 0.18) => { // t: tension, 0 = straight lines
     if (points.length < 2) return '';
@@ -128,7 +142,8 @@ const resolveColor = (color, k, multi) => {
                 '--chart-heat-1': mixColor(color, 35),
                 '--chart-heat-2': mixColor(color, 55),
                 '--chart-heat-3': mixColor(color, 78),
-                '--chart-heat-4': color,
+                '--chart-heat-4': mixColor(color, 85),
+                '--chart-heat-5': color,
             },
         };
     }
@@ -327,7 +342,7 @@ const RadialChart = ({
     segmented = false, // thin radial ticks instead of continuous arcs
     max, // value that fills the whole arc (defaults to the total)
     centerLabel, // small text under the number, e.g. "Visitors"
-    formatValue = (v) => String(v), // (value, hoveredSeriesIndex | undefined, series | undefined)
+    formatValue = formatCompactNumber, // (value, hoveredSeriesIndex | undefined, series | undefined)
     className = '',
 }) => {
     const rootRef = useRef(null);
@@ -802,7 +817,8 @@ const CartesianChart = ({
     showXGrid = false, // vertical dashed lines, one per x-axis label
     showYGrid = true, // horizontal dashed rows (the zero line of charts with negatives always stays)
     showCursor = true, // hover guides: a grid that is switched off still appears for the hovered point
-    formatValue = (v) => String(v), // formats the hover value: (value, seriesIndex, series)
+    showAxisLine = true, // outline of the x and y axes (incl. the zero line with negatives)
+    formatValue = formatCompactNumber, // formats the hover value: (value, seriesIndex, series)
     formatYAxis = (v) => formatValue(v), // formats the y-axis labels
     showXAxis = true,
     showYAxis = false,
@@ -1609,7 +1625,7 @@ const CartesianChart = ({
     return (
         <div
             ref={rootRef}
-            className={`chart chart--${chartType} ${showXAxis ? 'chart--xaxis' : ''} ${showYAxis ? 'chart--yaxis' : ''} ${hasNeg ? 'chart--negative' : ''} ${className}`.trim()}
+            className={`chart chart--${chartType} ${showXAxis ? 'chart--xaxis' : ''} ${showYAxis ? 'chart--yaxis' : ''} ${hasNeg ? 'chart--negative' : ''} ${showAxisLine ? '' : 'chart--no-axisline'} ${className}`.trim()}
         >
             <div className="chart__plot" style={{ '--chart-marker-rows': markerRows }}>
                 <div
@@ -1627,7 +1643,7 @@ const CartesianChart = ({
                 >
                     <div ref={dataRef} className="chart__data">
                         <div className="chart__grid" aria-hidden="true">
-                            {hasNeg && <i className="chart__zero" style={{ bottom: `${zero}%` }} />}
+                            {hasNeg && showAxisLine && <i className="chart__zero" style={{ bottom: `${zero}%` }} />}
                             {showYGrid && ticks.map((t) => (
                                 <i key={t} style={{ bottom: `${zero + (t / span) * 100}%` }} />
                             ))}
@@ -1843,7 +1859,7 @@ const CartesianChart = ({
 
 /* ---------- heatmap ---------- */
 
-const HEAT_LEVELS = 4; // shades above "empty"
+const HEAT_LEVELS = 5; // populated shades; zero remains an empty cell
 const MIN_HEAT_LABEL = 44; // px per x-axis label when the x values are not dates
 
 // x values that are ISO dates ('2026-02-03') get month-aware labels and a month range
@@ -1883,7 +1899,7 @@ const HeatmapChart = ({
     rangeLabel, // string to override the derived range, false to hide it
     locale, // for month / weekday names (defaults to the browser locale)
     formatX = (x) => String(x), // x-axis labels and marker sub-label when x is not a date
-    formatValue = (v) => String(v), // (value, rowIndex, series, point)
+    formatValue = formatCompactNumber, // (value, rowIndex, series, point)
     className = '',
 }) => {
     const rootRef = useRef(null);
@@ -2121,11 +2137,6 @@ const HeatmapChart = ({
                     onPointerCancel={dismiss}
                 >
                     <small>{legendLabels.less}</small>
-                    <i
-                        className={`chart__cell chart__cell--empty chart__heat-swatch ${focusClass(0)}`.trim()}
-                        onPointerEnter={focusOn(0)}
-                        onPointerDown={focusOn(0)}
-                    />
                     {Array.from({ length: HEAT_LEVELS }, (_, i) => (
                         <i
                             key={i}
@@ -2151,6 +2162,7 @@ const HeatmapChart = ({
 export const Chart = (props) => {
     if (props.chartType === 'radial') return <RadialChart {...props} />;
     if (props.chartType === 'hbar') return <HBarChart {...props} />;
+    if (props.chartType === 'sankey') return <SankeyChart {...props} />;
     if (props.chartType === 'heatmap') return <HeatmapChart {...props} />;
     return <CartesianChart {...props} />;
 };

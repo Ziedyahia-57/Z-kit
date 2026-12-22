@@ -461,6 +461,7 @@ const RandomChart = ({
     brush,
     headroom,
     negative = false,
+    showAxisLine,
     containerWidth,
     containerHeight,
     labels,
@@ -529,6 +530,7 @@ const RandomChart = ({
                         showXGrid={showXGrid}
                         showYGrid={showYGrid}
                         showCursor={showCursor}
+                        showAxisLine={showAxisLine}
                         brush={brush}
                         headroom={headroom}
                     />
@@ -827,6 +829,12 @@ const chartArgTypes = {
         table: { category: 'Display' },
     },
 
+    showAxisLine: {
+        control: 'boolean',
+        description: 'Outline of the x and y axes',
+        table: { category: 'Display' },
+    },
+
     showCursor: {
         control: 'boolean',
         description: 'Hover guides for the grids that are switched off',
@@ -947,7 +955,8 @@ const defaultChartArgs = {
     showYGrid: true,
     showCursor: true,
     brush: false,
-    headroom: 1,
+    showAxisLine: true,
+    headroom: 0,
 };
 
 const defaultRadialArgs = {
@@ -999,6 +1008,7 @@ const createChartStory = (displayName, chartType, { labels = EN_LABELS, cards = 
             showXGrid={a.showXGrid}
             showYGrid={a.showYGrid}
             showCursor={a.showCursor}
+            showAxisLine={a.showAxisLine}
             brush={a.brush}
             headroom={a.headroom}
             containerWidth={a.containerWidth}
