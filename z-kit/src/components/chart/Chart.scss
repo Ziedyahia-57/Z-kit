@@ -827,6 +827,16 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
         color: var(--chart-muted);
     }
 
+    &--radial-full &__radial-box {
+        width: min(100cqw, 100cqh);
+        aspect-ratio: 1;
+    }
+
+    &--radial-full &__radial-center {
+        top: 50%;
+        transform: translate(-50%, -50%);
+    }
+
     // ---------- horizontal bar ----------
     // fills use the same --chart-bar-l0..l4 tokens as bars and arcs
 

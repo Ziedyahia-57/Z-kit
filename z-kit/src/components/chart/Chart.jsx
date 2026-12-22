@@ -291,13 +291,15 @@ const usePinnedDismiss = (rootRef, pinned, dismiss) => {
 
 /* ---------- radial ---------- */
 
-const RADIAL_START = -100; // degrees from 12 o'clock, clockwise
-const RADIAL_END = 100;
+const RADIAL_HALF = { start: -100, end: 100 }; // degrees from 12 o'clock, clockwise
+const RADIAL_FULL = { start: 0, end: 360 };
 const RING_OUT = 96; // viewBox units
-const RING_IN = 66;
-const CORNER = 4; // corner radius of the arcs
+const RING_IN = 66; // inner edge of a lone ring
+const RINGS_IN = 44; // innermost edge when there are several rings (room for the center text)
+const RING_GAP = 3; // gap between rings
+const CORNER = 4; // largest corner radius of the arcs
 const SEG_GAP = 4; // gap between stacked segments
-const RADIAL_TICKS = 26; // ticks along the arc in `segmented`
+const RADIAL_TICKS = 26; // ticks along the half arc in `segmented`
 const TICK_W = 3.5; // viewBox units
 
 const polar = (r, deg) => {
@@ -305,19 +307,32 @@ const polar = (r, deg) => {
     return [r * Math.sin(a), -r * Math.cos(a)];
 };
 
-// Ring sector with rounded corners: the path is inset by CORNER and then
-// stroked with a round line-join (strokeWidth = 2 * CORNER) in the fill color.
-const sectorPath = (a0, a1, capStart, capEnd) => {
-    const ro = RING_OUT - CORNER;
-    const ri = RING_IN + CORNER;
-    const inset = (cap) => (cap ? CORNER : CORNER + SEG_GAP / 2);
+// Radii of `n` concentric rings, the first one outermost
+const ringRadii = (n) => {
+    const width = Math.min(RING_OUT - RING_IN, (RING_OUT - RINGS_IN - RING_GAP * (n - 1)) / Math.max(n, 1));
+    return Array.from({ length: n }, (_, i) => {
+        const out = RING_OUT - i * (width + RING_GAP);
+        return { out, in: out - width, corner: Math.min(CORNER, width / 3) };
+    });
+};
+
+// Ring sector with rounded corners: the path is inset by the corner radius and then
+// stroked with a round line-join (strokeWidth = 2 * corner) in the fill color.
+// A sector that spans the whole circle has no ends, so it gets no inset.
+const sectorPath = (a0, a1, capStart, capEnd, ring) => {
+    const { corner } = ring;
+    const ro = ring.out - corner;
+    const ri = ring.in + corner;
+    const closed = a1 - a0 >= 360 - 1e-6;
+    const inset = (cap) => (closed ? 0 : cap ? corner : corner + SEG_GAP / 2);
     const toDeg = (len, r) => (len / r) * (180 / Math.PI);
+    const end = closed ? a0 + 359.999 : a1; // an SVG arc can't start and end on the same point
     const s = inset(capStart);
     const e = inset(capEnd);
     const oa0 = a0 + toDeg(s, ro);
-    const oa1 = a1 - toDeg(e, ro);
+    const oa1 = end - toDeg(e, ro);
     const ia0 = a0 + toDeg(s, ri);
-    const ia1 = a1 - toDeg(e, ri);
+    const ia1 = end - toDeg(e, ri);
     if (oa1 <= oa0 || ia1 <= ia0) return null;
     const [x1, y1] = polar(ro, oa0);
     const [x2, y2] = polar(ro, oa1);
@@ -328,19 +343,25 @@ const sectorPath = (a0, a1, capStart, capEnd) => {
     return `M ${x1} ${y1} A ${ro} ${ro} 0 ${largeO} 1 ${x2} ${y2} L ${x3} ${y3} A ${ri} ${ri} 0 ${largeI} 0 ${x4} ${y4} Z`;
 };
 
-// Pie slice from the arc's centre out to the outer edge: the invisible hit area ("safety cone")
-const wedgePath = (a0, a1) => {
-    const [x1, y1] = polar(RING_OUT, a0);
-    const [x2, y2] = polar(RING_OUT, a1);
-    return `M 0 0 L ${x1} ${y1} A ${RING_OUT} ${RING_OUT} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x2} ${y2} Z`;
+// Invisible hit area of a segment, between radius r0 and r1
+const hitPath = (a0, a1, r0, r1) => {
+    const end = Math.min(a1, a0 + 359.999);
+    const large = end - a0 > 180 ? 1 : 0;
+    const [x1, y1] = polar(r1, a0);
+    const [x2, y2] = polar(r1, end);
+    const [x3, y3] = polar(r0, end);
+    const [x4, y4] = polar(r0, a0);
+    return `M ${x1} ${y1} A ${r1} ${r1} 0 ${large} 1 ${x2} ${y2} L ${x3} ${y3} A ${r0} ${r0} 0 ${large} 0 ${x4} ${y4} Z`;
 };
 
-// Each series becomes one segment (its data is summed). One series = one plain arc.
-// `stack`, `type` and `dashed` have no effect here.
+// Each series becomes one segment (its data is summed). Series with the same `stack`
+// follow each other on one ring; a series without one gets a ring of its own.
+// `type` and `dashed` have no effect here.
 const RadialChart = ({
     series: seriesProp = EMPTY,
+    full = false, // full circle instead of the half arc
     segmented = false, // thin radial ticks instead of continuous arcs
-    max, // value that fills the whole arc (defaults to the total)
+    max, // value that fills a whole ring (defaults to the largest ring total)
     centerLabel, // small text under the number, e.g. "Visitors"
     formatValue = formatCompactNumber, // (value, hoveredSeriesIndex | undefined, series | undefined)
     className = '',
@@ -354,33 +375,63 @@ const RadialChart = ({
     const values = useMemo(() => series.map((s) => Math.max(0, sumOf(s.data))), [series]);
     const colors = useMemo(() => series.map((s, k) => resolveColor(s.color, k, multi)), [series, multi]);
 
+    // series indices per ring
+    const groups = useMemo(() => {
+        const list = [];
+        const byStack = new Map();
+        series.forEach((s, k) => {
+            if (s.stack === undefined) {
+                list.push([k]);
+                return;
+            }
+            let group = byStack.get(s.stack);
+            if (!group) {
+                group = [];
+                byStack.set(s.stack, group);
+                list.push(group);
+            }
+            group.push(k);
+        });
+        return list.length ? list : [[]]; // no data: still draw one empty track
+    }, [series]);
+
     const total = values.reduce((a, b) => a + b, 0);
-    const scale = Math.max(max ?? total, total) || 1;
-    const sweep = RADIAL_END - RADIAL_START;
+    // all rings share one scale, so their lengths can be compared
+    const largest = Math.max(0, ...groups.map((g) => g.reduce((a, k) => a + values[k], 0)));
+    const scale = Math.max(max ?? largest, largest) || 1;
+    const { start, end } = full ? RADIAL_FULL : RADIAL_HALF;
+    const sweep = end - start;
 
     // scale first, then the segment values
     const animated = useTweenedNumbers([scale, ...values]);
 
-    const { segments, track } = useMemo(() => {
+    const rings = useMemo(() => {
         const drawScale = animated[0] || 1;
-        const drawValues = animated.slice(1);
-        let acc = 0;
-        const out = [];
-        drawValues.forEach((v, k) => {
-            if (v <= 0.0001) return;
-            const capStart = acc === 0;
-            const a0 = RADIAL_START + (acc / drawScale) * sweep;
-            acc += v;
-            const capEnd = acc >= drawScale - 1e-9;
-            const a1 = RADIAL_START + (acc / drawScale) * sweep;
-            out.push({ k, d: sectorPath(a0, a1, capStart, capEnd), a0, a1 });
+        const radii = ringRadii(groups.length);
+        return groups.map((members, r) => {
+            const ring = radii[r];
+            let acc = 0;
+            const segments = [];
+            members.forEach((k) => {
+                const v = animated[k + 1] ?? 0;
+                if (v <= 0.0001) return;
+                const capStart = !full && acc === 0; // a full circle has a gap at every joint
+                const a0 = start + (acc / drawScale) * sweep;
+                acc += v;
+                const capEnd = !full && acc >= drawScale - 1e-9;
+                const a1 = start + (acc / drawScale) * sweep;
+                segments.push({ k, d: sectorPath(a0, a1, capStart, capEnd, ring), a0, a1 });
+            });
+            // the unfilled remainder of the ring
+            const track = acc < drawScale - 1e-9
+                ? sectorPath(start + (acc / drawScale) * sweep, end, !full && acc === 0, !full, ring)
+                : null;
+            // hit area: half the gap on each side; the innermost ring reaches the centre
+            const hitOut = r === 0 ? ring.out : ring.out + RING_GAP / 2;
+            const hitIn = r === radii.length - 1 ? 0 : ring.in - RING_GAP / 2;
+            return { ...ring, segments, track, hitIn, hitOut };
         });
-        // the unfilled remainder of the arc
-        const rest = acc < drawScale - 1e-9
-            ? sectorPath(RADIAL_START + (acc / drawScale) * sweep, RADIAL_END, acc === 0, true)
-            : null;
-        return { segments: out, track: rest };
-    }, [animated, sweep]);
+    }, [animated, groups, full, start, end, sweep]);
 
     const isHovering = multi && hovered !== null && values[hovered] > 0;
     const level = (k) => (isHovering ? (k === hovered ? 0 : MAX_BAR_LEVEL) : IDLE_BAR_LEVEL);
@@ -390,16 +441,18 @@ const RadialChart = ({
     // keep the same number of decimals as the target, so integers stay whole while rolling
     const decimals = (String(center).split('.')[1] || '').length;
     const rolled = Number.isFinite(rolling) ? +rolling.toFixed(decimals) : center;
+    const label = isHovering ? String(series[hovered].data[0]?.x ?? series[hovered].name) : centerLabel;
+
     // segmented: one tick per slot, coloured by the segment it falls in (null = unfilled)
-    const ticks = segmented
-        ? Array.from({ length: RADIAL_TICKS }, (_, i) => {
-            const deg = RADIAL_START + ((i + 0.5) / RADIAL_TICKS) * sweep;
-            const hit = segments.find((s) => deg >= s.a0 && deg < s.a1);
-            const [x1, y1] = polar(RING_IN + TICK_W / 2, deg);
-            const [x2, y2] = polar(RING_OUT - TICK_W / 2, deg);
+    const tickCount = Math.round((RADIAL_TICKS * sweep) / (RADIAL_HALF.end - RADIAL_HALF.start));
+    const ticksOf = (ring) =>
+        Array.from({ length: tickCount }, (_, i) => {
+            const deg = start + ((i + 0.5) / tickCount) * sweep;
+            const hit = ring.segments.find((s) => deg >= s.a0 && deg < s.a1);
+            const [x1, y1] = polar(ring.in + TICK_W / 2, deg);
+            const [x2, y2] = polar(ring.out - TICK_W / 2, deg);
             return { i, k: hit ? hit.k : null, x1, y1, x2, y2 };
-        })
-        : EMPTY;
+        });
 
     const show = (k) => (e) => {
         setHovered(k);
@@ -415,63 +468,58 @@ const RadialChart = ({
     }, []);
     usePinnedDismiss(rootRef, pinned, dismiss);
 
+    const arcClass = (k) =>
+        k === null
+            ? 'chart__arc chart__arc--track'
+            : `chart__arc chart__arc--l${level(k)} ${colors[k]?.className ?? ''}`.trim();
+
     return (
-        <div ref={rootRef} className={`chart chart--radial ${className}`.trim()}>
+        <div ref={rootRef} className={`chart chart--radial ${full ? 'chart--radial-full' : ''} ${className}`.replace(/\s+/g, ' ').trim()}>
             <div className="chart__radial">
                 <div className="chart__radial-box">
-                    <svg className="chart__radial-svg" viewBox="-100 -100 200 130" aria-hidden="true">
-                        {!segmented && track && (
-                            <path
-                                d={track}
-                                className="chart__arc chart__arc--track"
-                                strokeWidth={CORNER * 2}
-                                strokeLinejoin="round"
-                            />
-                        )}
+                    <svg className="chart__radial-svg" viewBox={full ? '-100 -100 200 200' : '-100 -100 200 130'} aria-hidden="true">
                         <g onPointerLeave={multi ? leave : undefined}>
                             {multi &&
-                                segments.map(({ k, a0, a1 }) => (
-                                    <path
-                                        key={`cone-${k}`}
-                                        d={wedgePath(a0, a1)}
-                                        fill="transparent"
-                                        onPointerEnter={show(k)}
-                                        onPointerDown={show(k)}
-                                    />
-                                ))}
-                            {segmented
-                                ? ticks.map(({ i, k, x1, y1, x2, y2 }) => (
-                                    <line
-                                        key={i}
-                                        x1={x1}
-                                        y1={y1}
-                                        x2={x2}
-                                        y2={y2}
-                                        strokeWidth={TICK_W}
-                                        strokeLinecap="round"
-                                        pointerEvents="none" // the cones underneath handle hover
-                                        style={k === null ? undefined : colors[k]?.style}
-                                        className={
-                                            k === null
-                                                ? 'chart__arc chart__arc--track'
-                                                : `chart__arc chart__arc--l${level(k)} ${colors[k]?.className ?? ''}`.trim()
-                                        }
-                                    />
-                                ))
-                                : segments.map(({ k, d }) =>
-                                    d && (
+                                rings.map((ring) =>
+                                    ring.segments.map(({ k, a0, a1 }) => (
                                         <path
-                                            key={k}
-                                            d={d}
-                                            className={`chart__arc chart__arc--l${level(k)} ${colors[k]?.className ?? ''}`.trim()}
-                                            style={colors[k]?.style}
-                                            strokeWidth={CORNER * 2}
-                                            strokeLinejoin="round"
-                                            onPointerEnter={multi ? show(k) : undefined}
-                                            onPointerDown={multi ? show(k) : undefined}
+                                            key={`hit-${k}`}
+                                            d={hitPath(a0, a1, ring.hitIn, ring.hitOut)}
+                                            fill="transparent"
+                                            onPointerEnter={show(k)}
+                                            onPointerDown={show(k)}
                                         />
+                                    ))
+                                )}
+                            {/* drawing only: the hit areas underneath handle hover */}
+                            <g pointerEvents="none">
+                                {rings.map((ring, r) =>
+                                    segmented ? (
+                                        <g key={r}>
+                                            {ticksOf(ring).map(({ i, k, x1, y1, x2, y2 }) => (
+                                                <line
+                                                    key={i}
+                                                    x1={x1}
+                                                    y1={y1}
+                                                    x2={x2}
+                                                    y2={y2}
+                                                    strokeWidth={TICK_W}
+                                                    strokeLinecap="round"
+                                                    className={arcClass(k)}
+                                                    style={k === null ? undefined : colors[k]?.style}
+                                                />
+                                            ))}
+                                        </g>
+                                    ) : (
+                                        <g key={r} strokeWidth={ring.corner * 2} strokeLinejoin="round">
+                                            {ring.track && <path d={ring.track} className={arcClass(null)} />}
+                                            {ring.segments.map(({ k, d }) =>
+                                                d && <path key={k} d={d} className={arcClass(k)} style={colors[k]?.style} />
+                                            )}
+                                        </g>
                                     )
                                 )}
+                            </g>
                         </g>
                     </svg>
 
@@ -479,11 +527,7 @@ const RadialChart = ({
                         <strong className="chart__radial-value">
                             {formatValue(rolled, isHovering ? hovered : undefined, isHovering ? series[hovered] : undefined)}
                         </strong>
-                        {(isHovering ? String(series[hovered].data[0]?.x ?? series[hovered].name) : centerLabel) && (
-                            <small className="chart__radial-label">
-                                {isHovering ? String(series[hovered].data[0]?.x ?? series[hovered].name) : centerLabel}
-                            </small>
-                        )}
+                        {label && <small className="chart__radial-label">{label}</small>}
                     </div>
                 </div>
             </div>
@@ -2162,7 +2206,6 @@ const HeatmapChart = ({
 export const Chart = (props) => {
     if (props.chartType === 'radial') return <RadialChart {...props} />;
     if (props.chartType === 'hbar') return <HBarChart {...props} />;
-    if (props.chartType === 'sankey') return <SankeyChart {...props} />;
     if (props.chartType === 'heatmap') return <HeatmapChart {...props} />;
     return <CartesianChart {...props} />;
 };

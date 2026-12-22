@@ -28,15 +28,21 @@ const colorAt = (start, k) => {
     return i === -1 ? undefined : COLOR_WHEEL[(i + k) % COLOR_WHEEL.length];
 };
 
-// none:   no `stack` ids        -> nothing accumulates
-// single: one shared id         -> everything accumulates
-// dual:   two independent ids   -> 'revenue' and 'expenses' accumulate separately
-const STACK_MODES = ['none', 'single', 'dual'];
+// single:   every series stacks together
+// multiple: series listed in the same group stack together; unlisted ones stay separate.
+//           Numbers start at 1: [[1, 2], [3]]
+const STACK_MODES = ['single', 'multiple'];
 
-const stackFor = (mode, k) => {
+const groupsArgType = {
+    control: 'object',
+    description: 'Series that stack together, e.g. [[1, 2], [3]]. Unlisted series stay separate',
+    if: { arg: 'stackMode', eq: 'multiple' },
+};
+
+const stackFor = (mode, groups = []) => (k) => {
     if (mode === 'single') return 'total';
-    if (mode === 'dual') return k % 2 === 0 ? 'revenue' : 'expenses';
-    return undefined;
+    const i = groups.findIndex((group) => group.includes(k + 1));
+    return i === -1 ? undefined : `group-${i + 1}`;
 };
 
 // Used when `mixed` is on: each series picks its own renderer. `dashed` is
@@ -46,15 +52,18 @@ const MIXED_TYPES = ['bar', 'bar', 'line', 'line', 'area', 'line'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const labelAt = (i) => (i < 12 ? MONTHS[i] : `${MONTHS[i % 12]} ${Math.floor(i / 12) + 1}`);
 
-const buildSeries = ({ rows, count, startColor, stackMode, mixed }) =>
-    rows.slice(0, count).map((values, k) => ({
+const buildSeries = ({ rows, count, startColor, stackMode, groups, mixed }) => {
+    const getStack = stackFor(stackMode, groups);
+
+    return rows.slice(0, count).map((values, k) => ({
         name: `Series ${k + 1}`,
         color: colorAt(startColor, k),
         data: values.map((y, i) => ({ x: labelAt(i), y })),
         type: mixed ? MIXED_TYPES[k % MIXED_TYPES.length] : undefined,
         dashed: k % 2 === 1,
-        stack: stackFor(stackMode, k),
+        stack: getStack(k),
     }));
+};
 
 // Random helpers
 
@@ -71,15 +80,16 @@ const randomValue = (negative = false) =>
 // Generate realistic time-series data.
 // Combines a baseline, trend, seasonality and natural noise.
 const randomData = (count, negative = false) => {
+    // Give each click a clearly different overall shape and scale.
     const baseline = negative
-        ? randomBetween(-120, 120)
-        : randomBetween(300, 650);
+        ? randomBetween(-350, 350)
+        : randomBetween(150, 950);
 
-    const trend = randomBetween(-2.5, 2.5);
-    const amplitude = randomBetween(20, 65);
+    const trend = randomBetween(-10, 10);
+    const amplitude = randomBetween(45, 180);
     const phase = randomBetween(0, Math.PI * 2);
-    const noise = randomBetween(8, 22);
-    const cycleLength = randomBetween(12, 24);
+    const noise = randomBetween(15, 55);
+    const cycleLength = randomBetween(7, 18);
 
     return Array.from({ length: count }, (_, i) => {
         const seasonal =
@@ -451,6 +461,7 @@ const RandomChart = ({
     smooth,
     mixed,
     stackMode,
+    groups,
     seriesCount = 2,
     startColor,
     showXAxis,
@@ -502,7 +513,7 @@ const RandomChart = ({
         return () => clearInterval(id);
     }, [auto, negative]);
 
-    const series = buildSeries({ rows, count: seriesCount, startColor, stackMode, mixed });
+    const series = buildSeries({ rows, count: seriesCount, startColor, stackMode, groups, mixed });
 
     return (
         <div style={demoColumn}>
@@ -544,13 +555,16 @@ const RandomChart = ({
 
 const SEGMENT_NAMES = ['Desktop', 'Mobile', 'Tablet', 'Other', 'TV', 'Watch'];
 
-const segmentSeries = (values, startColor, stackMode = 'single') =>
-    values.map((v, k) => ({
+const segmentSeries = (values, startColor, stackMode = 'single', groups = []) => {
+    const getStack = stackFor(stackMode, groups);
+
+    return values.map((v, k) => ({
         name: SEGMENT_NAMES[k % SEGMENT_NAMES.length],
         color: colorAt(startColor, k),
         data: [{ x: SEGMENT_NAMES[k % SEGMENT_NAMES.length], y: v }],
-        stack: stackFor(stackMode, k),
+        stack: getStack(k),
     }));
+};
 
 const useRandomValues = (initial, max) => {
     const [random, setRandom] = useState(null);
@@ -561,7 +575,9 @@ const useRandomValues = (initial, max) => {
         setRandom(null);
     }, [key, max]);
 
-    const randomize = () => setRandom(initial.map((v) => varyValue(v, max)));
+    // Manual randomization should visibly redraw the values, not just nudge them.
+    const randomize = () =>
+        setRandom(initial.map(() => Math.round(randomBetween(max * 0.12, max * 0.92))));
 
     useEffect(() => {
         if (!auto) return undefined;
@@ -577,7 +593,10 @@ const useRandomValues = (initial, max) => {
 };
 
 const RadialDemo = ({
+    full = false,
     segmented = false,
+    stackMode,
+    groups,
     max,
     data,
     centerLabel,
@@ -602,8 +621,9 @@ const RadialDemo = ({
                 >
                     <Chart
                         chartType="radial"
+                        full={full}
                         segmented={segmented}
-                        series={segmentSeries(values, startColor)}
+                        series={segmentSeries(values, startColor, stackMode, groups)}
                         max={max}
                         centerLabel={centerLabel}
                         formatValue={(v) => v}
@@ -617,6 +637,7 @@ const RadialDemo = ({
 const HBarDemo = ({
     segmented = false,
     stackMode,
+    groups,
     max,
     data,
     startColor,
@@ -639,7 +660,7 @@ const HBarDemo = ({
                     <Chart
                         chartType="hbar"
                         segmented={segmented}
-                        series={segmentSeries(values, startColor, stackMode)}
+                        series={segmentSeries(values, startColor, stackMode, groups)}
                         max={max}
                     />
                 </StoryCard>
@@ -770,6 +791,8 @@ const HeatmapDemo = ({
 // Shared chart controls
 
 const chartArgTypes = {
+    groups: groupsArgType,
+
     points: {
         control: { type: 'number', min: 5, max: 60, step: 1 },
     },
@@ -787,7 +810,7 @@ const chartArgTypes = {
     stackMode: {
         control: 'inline-radio',
         options: STACK_MODES,
-        description: 'How `stack` ids are assigned: none, one shared id, or two independent groups',
+        description: 'single: one stack. multiple: stacks defined by groups',
     },
 
     negative: {
@@ -854,9 +877,22 @@ const chartArgTypes = {
 };
 
 const radialArgTypes = {
+    groups: groupsArgType,
+
+    full: {
+        control: 'boolean',
+        description: 'Full circle (on) or half (off)',
+    },
+
     segmented: {
         control: 'boolean',
         description: 'Enable segmented rendering',
+    },
+
+    stackMode: {
+        control: 'inline-radio',
+        options: STACK_MODES,
+        description: 'single: one stack. multiple: stacks defined by groups',
     },
 
     startColor: {
@@ -878,6 +914,8 @@ const radialArgTypes = {
 };
 
 const hbarArgTypes = {
+    groups: groupsArgType,
+
     segmented: {
         control: 'boolean',
         description: 'Enable segmented rendering',
@@ -886,7 +924,7 @@ const hbarArgTypes = {
     stackMode: {
         control: 'inline-radio',
         options: STACK_MODES,
-        description: 'single: one bar. dual: one bar per stack group. none: one bar per series',
+        description: 'single: one stack. multiple: stacks defined by groups',
     },
 
     startColor: {
@@ -942,6 +980,7 @@ const heatmapArgTypes = {
 // Shared default arguments
 
 const defaultChartArgs = {
+    groups: [[1, 3], [2, 4]],
     points: 20,
     smooth: true,
     mixed: false,
@@ -960,7 +999,10 @@ const defaultChartArgs = {
 };
 
 const defaultRadialArgs = {
+    groups: [[1, 3], [2, 4]],
+    full: false,
     segmented: false,
+    stackMode: 'single',
     startColor: 'blue',
     max: 1830,
     data: [450, 360, 450, 300],
@@ -979,11 +1021,12 @@ const defaultHeatmapArgs = {
 };
 
 const defaultHBarArgs = {
+    groups: [[1, 3], [2, 4]],
     segmented: false,
     stackMode: 'single',
     startColor: 'purple',
     max: 1000,
-    data: [450, 360, 200],
+    data: [450, 360, 200, 300],
     containerWidth: 440,
 };
 
@@ -1000,6 +1043,7 @@ const createChartStory = (displayName, chartType, { labels = EN_LABELS, cards = 
             smooth={a.smooth}
             mixed={a.mixed}
             stackMode={a.stackMode}
+            groups={a.groups}
             negative={a.negative}
             seriesCount={a.seriesCount}
             startColor={a.startColor}
@@ -1028,7 +1072,10 @@ const createRadialStory = (displayName, { labels = EN_LABELS, card = EN_CARDS.ra
 
     render: (a) => (
         <RadialDemo
+            full={a.full}
             segmented={a.segmented}
+            stackMode={a.stackMode}
+            groups={a.groups}
             max={a.max}
             data={a.data}
             centerLabel={a.centerLabel}
@@ -1052,6 +1099,7 @@ const createHBarStory = (displayName, { labels = EN_LABELS, card = EN_CARDS.hbar
         <HBarDemo
             segmented={a.segmented}
             stackMode={a.stackMode}
+            groups={a.groups}
             max={a.max}
             data={a.data}
             startColor={a.startColor}
@@ -1092,20 +1140,15 @@ const createHeatmapStory = (displayName, { labels = EN_LABELS, card = EN_CARDS.h
 
 // LTR stories
 
-export const lineChart = createChartStory('Line chart', 'line', { args: { stackMode: 'none' } });
+export const lineChart = createChartStory('Line chart', 'line', { args: { stackMode: 'single' } });
 
 export const areaChart = createChartStory('Area chart', 'area');
 
 export const barChart = createChartStory('Bar chart', 'bar');
 
-// Several independent stack groups ('revenue' and 'expenses') side by side
-export const barChartDualStack = createChartStory('Bar chart (two stack groups)', 'bar', {
-    args: { stackMode: 'dual', seriesCount: 4 },
-});
-
 // Bars, lines (some dashed) and areas in one chart
 export const mixedChart = createChartStory('Mixed chart', 'bar', {
-    args: { mixed: true, stackMode: 'dual', seriesCount: 5 },
+    args: { mixed: true, stackMode: 'multiple', groups: [[1, 3, 5], [2, 4]], seriesCount: 5 },
 });
 
 export const radialChart = createRadialStory('Radial chart');
@@ -1114,16 +1157,12 @@ export const hbarChart = createHBarStory('Hbar chart');
 
 export const heatmapChart = createHeatmapStory('Heatmap chart');
 
-export const hbarChartDualStack = createHBarStory('Hbar chart (two stack groups)', {
-    args: { stackMode: 'dual', data: [450, 360, 200, 280] },
-});
-
 // RTL stories
 
 export const lineChartRTL = createChartStory('Line chart (rtl)', 'line', {
     labels: AR_LABELS,
     cards: AR_CARDS,
-    args: { stackMode: 'none', rtl: true },
+    args: { stackMode: 'single', rtl: true },
 });
 
 export const areaChartRTL = createChartStory('Area chart (rtl)', 'area', {
@@ -1141,7 +1180,7 @@ export const barChartRTL = createChartStory('Bar chart (rtl)', 'bar', {
 export const mixedChartRTL = createChartStory('Mixed chart (rtl)', 'bar', {
     labels: AR_LABELS,
     cards: AR_CARDS,
-    args: { mixed: true, stackMode: 'dual', seriesCount: 5, rtl: true },
+    args: { mixed: true, stackMode: 'multiple', groups: [[1, 3, 5], [2, 4]], seriesCount: 5, rtl: true },
 });
 
 export const radialChartRTL = createRadialStory('Radial chart (rtl)', {
