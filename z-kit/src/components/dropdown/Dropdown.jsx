@@ -526,11 +526,13 @@ export const GroupItem = ({
                 className={`group-item${hasSubmenu ? " has-submenu" : ""}${danger ? " danger" : ""}`}
                 tabIndex={0}
                 onClick={(e) => {
+                    if (!e.currentTarget.contains(e.target)) return;
                     if (enableSound && !hasSubmenu) soundManager.play('click', soundVolume);
                     onClick?.(e);
                     if (!hasSubmenu) onSelect?.(displayNode, text);
                 }}
                 onKeyDown={(e) => {
+                    if (!e.currentTarget.contains(e.target)) return;
                     if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
                         if (enableSound && !hasSubmenu) soundManager.play('click', soundVolume);
@@ -597,6 +599,7 @@ export const DropdownWrapper = ({ children, offset = 4, value, onValueChange }) 
     const closeTimerRef = useRef(null);
     const setValueRef = useRef(null);
     const isOpenRef = useRef(false);
+    const insidePointerRef = useRef(null);
 
     isOpenRef.current = isOpen;
 
@@ -657,6 +660,7 @@ export const DropdownWrapper = ({ children, offset = 4, value, onValueChange }) 
     }, [isOpen]);
 
     const close = useCallback(() => {
+        window.dispatchEvent(new CustomEvent('clearDropdownSubmenus'));
         setIsLeaving(true);
         setPosReady(false);
         closeTimerRef.current = setTimeout(() => {
@@ -750,7 +754,7 @@ export const DropdownWrapper = ({ children, offset = 4, value, onValueChange }) 
         const handlePointerDown = (e) => {
             if (!isOpenRef.current) return;
             if (triggerRef.current?.contains(e.target)) return;
-            if (dropdownRef.current?.contains(e.target)) return;
+            if (e === insidePointerRef.current) return; // dropdown or any of its submenus
             close();
         };
         document.addEventListener("pointerdown", handlePointerDown);
@@ -778,6 +782,7 @@ export const DropdownWrapper = ({ children, offset = 4, value, onValueChange }) 
                 ReactDOM.createPortal(
                     <div
                         ref={dropdownRef}
+                        onPointerDownCapture={(e) => { insidePointerRef.current = e.nativeEvent; }}
                         className={`submenu-dropdown-portal${matchTrigger ? " match-trigger" : ""}${isLeaving ? " is-leaving" : ""}${isOpen && !isLeaving ? " is-visible" : ""}${opensUpward ? " opens-upward" : ""}`}
                         style={{
                             top: pos.top,

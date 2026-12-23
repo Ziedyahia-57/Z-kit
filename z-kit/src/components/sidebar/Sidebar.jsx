@@ -12,7 +12,7 @@ import {
 import { ChevronDown, Menu, Search as SearchIcon } from 'lucide-react';
 
 import { Search } from '../search/Search';
-import { Separator } from '../separator/separator';
+import { Separator } from '../separator/Separator';
 import './Sidebar.scss';
 
 /* -------------------------------------------------------------------------- */
