@@ -20,7 +20,10 @@ const topics = [
     'Pricing and plans',
     'Technical support',
     'Partnership',
-    'Partnership',
+    'Account management',
+    'Billing and payments',
+    'Feature request',
+    'Other inquiry',
 ];
 
 function App() {
