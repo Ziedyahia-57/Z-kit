@@ -369,6 +369,7 @@ const RadialChart = ({
     const rootRef = useRef(null);
     const [hovered, setHovered] = useState(null);
     const [pinned, setPinned] = useState(false);
+    const rtl = useIsRtl(rootRef);
 
     const series = useNormalizedSeries(seriesProp);
     const multi = series.length > 1;
@@ -477,7 +478,12 @@ const RadialChart = ({
         <div ref={rootRef} className={`chart chart--radial ${full ? 'chart--radial-full' : ''} ${className}`.replace(/\s+/g, ' ').trim()}>
             <div className="chart__radial">
                 <div className="chart__radial-box">
-                    <svg className="chart__radial-svg" viewBox={full ? '-100 -100 200 200' : '-100 -100 200 130'} aria-hidden="true">
+                    <svg
+                        className="chart__radial-svg"
+                        viewBox={full ? '-100 -100 200 200' : '-100 -100 200 130'}
+                        style={rtl ? { transform: 'scaleX(-1)' } : undefined}
+                        aria-hidden="true"
+                    >
                         <g onPointerLeave={multi ? leave : undefined}>
                             {multi &&
                                 rings.map((ring) =>

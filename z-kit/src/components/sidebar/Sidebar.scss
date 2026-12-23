@@ -2,7 +2,8 @@
 
 .sb {
     --sb-bg: var(--gray-25);
-    --sb-fg: var(--gray-900);
+    --sb-fg: var(--gray-500);
+    --sb-fg-active: var(--gray-950);
     --sb-muted: var(--gray-600);
     --sb-border: var(--gray-100);
     --sb-hover: var(--gray-50);
@@ -10,6 +11,7 @@
     --sb-focus: var(--blue-500);
     --sb-shadow: 0 12px 40px rgba(0, 0, 0, 0.16);
     --sb-ease: cubic-bezier(0.4, 0, 0.2, 1);
+    --sb-dur: 100ms;
 
     /* spacing tokens: every gap/padding below uses one of these two */
     --sb-pad: 8px;
@@ -22,7 +24,8 @@
 
 body[data-dark="true"] .sb {
     --sb-bg: var(--gray-975);
-    --sb-fg: var(--gray-50);
+    --sb-fg: var(--gray-500);
+    --sb-fg-active: var(--gray-50);
     --sb-muted: var(--gray-400);
     --sb-border: var(--gray-900);
     --sb-hover: var(--gray-950);
@@ -67,7 +70,7 @@ body[data-dark="true"] .sb {
     overflow: hidden;
     background: var(--sb-bg);
     border-inline-end: 1px solid var(--sb-border);
-    transition: width var(--sb-dur) var(--sb-ease), box-shadow var(--sb-dur) var(--sb-ease);
+    transition: width var(--sb-dur) var(--sb-ease), box-shadow var(--sb-dur) var(--sb-ease), background var(--sb-dur) var(--sb-ease), border-color var(--sb-dur) var(--sb-ease);
 }
 
 .sb__panel[data-floating='true'] {
@@ -147,7 +150,6 @@ body[data-dark="true"] .sb {
 .sb__footer {
     flex: none;
     padding: 0 var(--sb-pad) var(--sb-pad);
-    background: var(--sb-bg);
 }
 
 .sb__header {
@@ -158,7 +160,6 @@ body[data-dark="true"] .sb {
     flex-direction: column;
     gap: var(--sb-gap);
     padding: var(--sb-pad) 0 var(--sb-gap);
-    background: var(--sb-bg);
 }
 
 /* ---------- icon buttons (toggle, collapsed search) ---------- */
@@ -320,10 +321,14 @@ body[data-dark="true"] .sb {
 
 .sb__item:hover {
     background: var(--sb-hover);
+    color: var(--sb-fg-active);
+    transition: background var(--sb-dur) var(--sb-ease), color var(--sb-dur) var(--sb-ease), border-color var(--sb-dur) var(--sb-ease);
 }
 
 .sb__item[data-active] {
     background: var(--sb-active);
+    color: var(--sb-fg-active);
+    transition: background var(--sb-dur) var(--sb-ease), color var(--sb-dur) var(--sb-ease), border-color var(--sb-dur) var(--sb-ease);
 }
 
 .sb__item:disabled {
@@ -469,6 +474,7 @@ body[data-dark="true"] .sb {
     border-bottom: 1px solid var(--sb-border);
     border-end-start-radius: var(--sb-tree-r);
     pointer-events: none;
+    transition: border-color var(--sb-dur) var(--sb-ease);
 }
 
 /* fork: when there is a next sibling the straight line keeps running the full height of
@@ -482,6 +488,7 @@ body[data-dark="true"] .sb {
     bottom: calc(var(--sb-gap) * -1);
     border-inline-start: 1px solid var(--sb-border);
     pointer-events: none;
+    transition: border-color var(--sb-dur) var(--sb-ease);
 }
 
 /* same height as top-level items so rows keep one rhythm */
@@ -531,7 +538,7 @@ body[data-dark="true"] .sb {
     width: 2px;
     background: var(--sb-focus);
     opacity: 0;
-    transition: opacity 120ms var(--sb-ease);
+    transition: opacity 120ms var(--sb-ease), background var(--sb-dur) var(--sb-ease);
 }
 
 .sb__resizer:hover::after,

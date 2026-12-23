@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 
 import {
     Archive,
@@ -76,7 +77,7 @@ const COLOR = {
 /* -------------------------------------------------------------------------- */
 
 function useDarkBackdrop(dark) {
-    useEffect(() => {
+    useLayoutEffect(() => {
         const main = document.querySelector('.sb-show-main');
 
         if (dark) {
@@ -374,6 +375,40 @@ function PageToolbar({ dark, onToggleDark, rtl, t }) {
     );
 }
 
+/* -------------------------------------------------------------------------- */
+/*  Theme crossfade                                                           */
+/* -------------------------------------------------------------------------- */
+
+const THEME_CSS = `
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation-duration: 100ms;
+    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* stop individual transitions from running on top of the crossfade */
+[data-theme-switching] *,
+[data-theme-switching] *::before,
+[data-theme-switching] *::after {
+    transition: none !important;
+}
+`;
+
+/** Runs a theme state update inside one full-page crossfade. */
+function switchTheme(update) {
+    if (!document.startViewTransition) {
+        update();
+        return;
+    }
+
+    const root = document.documentElement;
+    root.setAttribute('data-theme-switching', '');
+
+    document
+        .startViewTransition(() => flushSync(update))
+        .finished.finally(() => root.removeAttribute('data-theme-switching'));
+}
+
 /**
  * Page chrome shared by every story: provider, dark mode, the sidebar on the chosen
  * side, and a main window with the toolbar on top.
@@ -421,7 +456,12 @@ function Shell({
                 flexDirection: 'column',
             }}
         >
-            <PageToolbar dark={dark} onToggleDark={() => setDark((d) => !d)} rtl={rtl} t={t} />
+            <PageToolbar
+                dark={dark}
+                onToggleDark={() => switchTheme(() => setDark((d) => !d))}
+                rtl={rtl}
+                t={t}
+            />
 
             <div
                 style={{
@@ -443,6 +483,7 @@ function Shell({
             defaultState={defaultState}
             forceMode={forceMode}
         >
+            <style>{THEME_CSS}</style>
             <div
                 style={{
                     display: 'flex',
