@@ -69,13 +69,15 @@ const niceStep = (rawStep) => {
 };
 
 // Grid rows + the top of the scale, derived from the data
-const buildScale = (data, targetRows = 4, headroom = 0) => {
+const buildScale = (data, targetRows = 4, headroom = 0, fit = false) => {
     const maxVal = Math.max(...data, 0);
     if (maxVal <= 0) return { niceMax: 1, ticks: [1] };
     const step = niceStep(maxVal / targetRows);
-    const count = Math.ceil(maxVal / step - 1e-9) + headroom; // headroom: whole extra rows above the data
+    const count = fit
+        ? Math.floor(maxVal / step + 1e-9)
+        : Math.ceil(maxVal / step - 1e-9) + headroom;
     const ticks = Array.from({ length: count }, (_, i) => +(step * (i + 1)).toFixed(10));
-    return { niceMax: ticks[ticks.length - 1], ticks };
+    return { niceMax: fit ? maxVal : ticks[ticks.length - 1], ticks };
 };
 
 const BAR_PUSH = 4; // px that neighbouring bars move away from the hovered bar
@@ -364,6 +366,7 @@ const RadialChart = ({
     max, // value that fills a whole ring (defaults to the largest ring total)
     centerLabel, // small text under the number, e.g. "Visitors"
     formatValue = formatCompactNumber, // (value, hoveredSeriesIndex | undefined, series | undefined)
+    showMarker = true, // hover marker + point highlight; false = no hover effects, no reserved space
     className = '',
 }) => {
     const rootRef = useRef(null);
@@ -434,7 +437,7 @@ const RadialChart = ({
         });
     }, [animated, groups, full, start, end, sweep]);
 
-    const isHovering = multi && hovered !== null && values[hovered] > 0;
+    const isHovering = showMarker && multi && hovered !== null && values[hovered] > 0;
     const level = (k) => (isHovering ? (k === hovered ? 0 : MAX_BAR_LEVEL) : IDLE_BAR_LEVEL);
     const center = isHovering ? values[hovered] : total;
     // the center number rolls to its new value instead of jumping
@@ -573,6 +576,7 @@ const HBarRow = ({
     segmented = false,
     max, // value that fills the whole bar (defaults to the total)
     formatValue = (v, k, percent) => `${Math.round(percent)}%`, // (value, segmentIndex, percentOfScale, series)
+    showMarker = true, // hover marker + segment highlight; false = no hover effects, no reserved space
 }) => {
     const rootRef = useRef(null);
     const trackRef = useRef(null);
@@ -740,7 +744,7 @@ const HBarRow = ({
         : EMPTY;
 
     return (
-        <div ref={rootRef} className={`chart chart--hbar ${segmented ? 'chart--segmented' : ''}`.trim()}>
+        <div ref={rootRef} className={`chart chart--hbar ${segmented ? 'chart--segmented' : ''} ${showMarker ? '' : 'chart--no-marker'}`.trim()}>
             <div className="chart__hbar">
                 <div className="chart__hbar-plot">
                     <div
@@ -786,7 +790,7 @@ const HBarRow = ({
                         ))}
 
                         {/* marker at the end of each bar */}
-                        {markerSegs.map((s) => {
+                        {showMarker && markerSegs.map((s) => {
                             const end = s.start + s.size; // % from the inline start
                             const shift = placement.get(s.k);
                             const visible = wanted(s.k) && shift !== undefined;
@@ -823,7 +827,7 @@ const HBarRow = ({
 
 // Series that share a `stack` id become one bar; series without one get a bar each.
 // Several stack groups produce several rows.
-const HBarChart = ({ series: seriesProp = EMPTY, segmented = false, max, formatValue, className = '' }) => {
+const HBarChart = ({ series: seriesProp = EMPTY, segmented = false, max, formatValue, showMarker = true, className = '' }) => {
     const series = useNormalizedSeries(seriesProp);
     const multi = series.length > 1;
 
@@ -850,7 +854,7 @@ const HBarChart = ({ series: seriesProp = EMPTY, segmented = false, max, formatV
     return (
         <div className={`chart__hbar-rows ${className}`.trim()}>
             {rows.map((items, r) => (
-                <HBarRow key={r} items={items} segmented={segmented} max={max} formatValue={formatValue} />
+                <HBarRow key={r} items={items} segmented={segmented} showMarker={showMarker} max={max} formatValue={formatValue} />
             ))}
         </div>
     );
@@ -868,6 +872,7 @@ const CartesianChart = ({
     showYGrid = true, // horizontal dashed rows (the zero line of charts with negatives always stays)
     showCursor = true, // hover guides: a grid that is switched off still appears for the hovered point
     showAxisLine = true, // outline of the x and y axes (incl. the zero line with negatives)
+    showMarker = true, // hover marker + point highlight; false = no hover effects, no reserved space
     formatValue = formatCompactNumber, // formats the hover value: (value, seriesIndex, series)
     formatYAxis = (v) => formatValue(v), // formats the y-axis labels
     showXAxis = true,
@@ -1014,8 +1019,13 @@ const CartesianChart = ({
 
     // with negatives, leave ~10% of headroom so the extreme values never touch the plot's edges
     const { niceMax, ticks } = useMemo(
-        () => buildScale(hasNeg ? extents.map((v) => v * 1.1) : extents, hasNeg ? Math.min(2, rowsFit) : rowsFit, headroom),
-        [extents, hasNeg, rowsFit, headroom]
+        () => buildScale(
+            hasNeg && showMarker ? extents.map((v) => v * 1.1) : extents,
+            hasNeg ? Math.min(2, rowsFit) : rowsFit,
+            showMarker ? headroom : 0,
+            !showMarker
+        ),
+        [extents, hasNeg, rowsFit, headroom, showMarker]
     );
 
     // with negatives the scale runs from -niceMax to niceMax, so zero sits in the middle
@@ -1046,7 +1056,7 @@ const CartesianChart = ({
         return () => ro.disconnect();
     }, []);
 
-    const isHovering = hovered !== null && hovered < count && !sel && !panning;
+    const isHovering = showMarker && hovered !== null && hovered < count && !sel && !panning;
 
     const GROUP_GAP = 'var(--chart-group-gap)';
     const slotCount = Math.max(1, barSlots.length);
@@ -1675,7 +1685,7 @@ const CartesianChart = ({
     return (
         <div
             ref={rootRef}
-            className={`chart chart--${chartType} ${showXAxis ? 'chart--xaxis' : ''} ${showYAxis ? 'chart--yaxis' : ''} ${hasNeg ? 'chart--negative' : ''} ${showAxisLine ? '' : 'chart--no-axisline'} ${className}`.trim()}
+            className={`chart chart--${chartType} ${showXAxis ? 'chart--xaxis' : ''} ${showYAxis ? 'chart--yaxis' : ''} ${hasNeg ? 'chart--negative' : ''} ${showAxisLine ? '' : 'chart--no-axisline'} ${showMarker ? '' : 'chart--no-marker'} ${showMarker || brush ? '' : 'chart--static'} ${className}`.trim()}
         >
             <div className="chart__plot" style={{ '--chart-marker-rows': markerRows }}>
                 <div
@@ -1757,7 +1767,7 @@ const CartesianChart = ({
                             />
                         )}
 
-                        {barMarker && (
+                        {showMarker && barMarker && (
                             <div
                                 className={markerClass}
                                 style={{ left: leftAt(markerIndex), bottom: `${100 - barMarker.y}%` }}
@@ -1768,7 +1778,7 @@ const CartesianChart = ({
                             </div>
                         )}
 
-                        {curveMarker && (
+                        {showMarker && curveMarker && (
                             <div
                                 className={markerClass}
                                 style={{ left: curveMarker.left, bottom: `${100 - curveMarker.y}%` }}
@@ -1950,6 +1960,7 @@ const HeatmapChart = ({
     locale, // for month / weekday names (defaults to the browser locale)
     formatX = (x) => String(x), // x-axis labels and marker sub-label when x is not a date
     formatValue = formatCompactNumber, // (value, rowIndex, series, point)
+    showMarker = true, // hover marker + point highlight; false = no hover effects, no reserved space
     className = '',
 }) => {
     const rootRef = useRef(null);
@@ -2013,8 +2024,7 @@ const HeatmapChart = ({
         setFocus(null);
     }, []);
     const focusClass = (level) =>
-        focus === null ? '' : level === focus ? 'chart__cell--pop' : 'chart__cell--dim';
-
+        !showMarker || focus === null ? '' : level === focus ? 'chart__cell--pop' : 'chart__cell--dim';
     const enter = (r, c) => (e) => {
         setFocus(null);
         setHovered({ r, c });
@@ -2122,7 +2132,7 @@ const HeatmapChart = ({
                                     }
 
                                     const b = bucketOf(point.y);
-                                    const on = hovered && hovered.r === r && hovered.c === c;
+                                    const on = showMarker && hovered && hovered.r === r && hovered.c === c;
                                     return (
                                         <i
                                             key={key}
@@ -2142,7 +2152,7 @@ const HeatmapChart = ({
                             )}
                         </div>
 
-                        {hovered && cell && (
+                        {showMarker && hovered && cell && (
                             <div
                                 className="chart__marker chart__marker--visible"
                                 style={{

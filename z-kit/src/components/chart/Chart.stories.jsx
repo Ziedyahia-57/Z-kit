@@ -248,7 +248,7 @@ const ResizableBox = ({ width = 320, height = 180, children }) => (
             {`
                 .resizable-box {
                     min-width: 160px;
-                    min-height: 110px;
+                    min-height: fit-content;
                     max-width: 90vw;
                     padding: 16px;
                     box-sizing: border-box;
@@ -314,43 +314,45 @@ const StoryCard = ({ title, value, unit, fill = false, children }) => (
                 height: fill ? '100%' : undefined,
             }}
         >
-            <p
-                className="hbar-card__title"
-                style={{ display: 'flex', gap: 8, margin: 0 }}
-            >
-                <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    width="16"
-                    height="16"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
+            <div className="group">
+                <p
+                    className="hbar-card__title"
+                    style={{ display: 'flex', gap: 8, margin: 0 }}
                 >
-                    <path d="m12 14 4-4" />
-                    <path d="M3.34 19a10 10 0 1 1 17.32 0" />
-                </svg>
-                {title}
-            </p>
+                    <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                    >
+                        <path d="m12 14 4-4" />
+                        <path d="M3.34 19a10 10 0 1 1 17.32 0" />
+                    </svg>
+                    {title}
+                </p>
 
-            <div
-                style={{
-                    display: 'flex',
-                    alignItems: 'baseline',
-                    gap: 8,
-                    marginTop: 4,
-                }}
-            >
-                <span
-                    className="hbar-card__value"
-                    style={{ fontSize: '1.5rem', fontWeight: 500 }}
+                <div
+                    style={{
+                        display: 'flex',
+                        alignItems: 'baseline',
+                        gap: 8,
+                        marginTop: 4,
+                    }}
                 >
-                    {value}
-                </span>
+                    <span
+                        className="hbar-card__value"
+                        style={{ fontSize: '1.5rem', fontWeight: 500 }}
+                    >
+                        {value}
+                    </span>
 
-                <span className="hbar-card__unit">{unit}</span>
+                    <span className="hbar-card__unit">{unit}</span>
+                </div>
             </div>
 
             <div
@@ -469,6 +471,7 @@ const RandomChart = ({
     showXGrid,
     showYGrid,
     showCursor,
+    showMarker,
     brush,
     headroom,
     negative = false,
@@ -541,6 +544,7 @@ const RandomChart = ({
                         showXGrid={showXGrid}
                         showYGrid={showYGrid}
                         showCursor={showCursor}
+                        showMarker={showMarker}
                         showAxisLine={showAxisLine}
                         brush={brush}
                         headroom={headroom}
@@ -600,6 +604,7 @@ const RadialDemo = ({
     max,
     data,
     centerLabel,
+    showMarker,
     startColor,
     containerWidth,
     containerHeight,
@@ -626,6 +631,7 @@ const RadialDemo = ({
                         series={segmentSeries(values, startColor, stackMode, groups)}
                         max={max}
                         centerLabel={centerLabel}
+                        showMarker={showMarker}
                         formatValue={(v) => v}
                     />
                 </StoryCard>
@@ -636,6 +642,7 @@ const RadialDemo = ({
 
 const HBarDemo = ({
     segmented = false,
+    showMarker,
     stackMode,
     groups,
     max,
@@ -662,6 +669,7 @@ const HBarDemo = ({
                         segmented={segmented}
                         series={segmentSeries(values, startColor, stackMode, groups)}
                         max={max}
+                        showMarker={showMarker}
                     />
                 </StoryCard>
             </ResizableBox>
@@ -710,6 +718,7 @@ const HeatmapDemo = ({
     showXAxis,
     showYAxis,
     showLegend,
+    showMarker,
     locale,
     containerWidth,
     containerHeight,
@@ -779,6 +788,7 @@ const HeatmapDemo = ({
                         showXAxis={showXAxis}
                         showYAxis={showYAxis}
                         showLegend={showLegend}
+                        showMarker={showMarker}
                         legendLabels={legendLabels}
                         locale={locale}
                     />
@@ -864,6 +874,12 @@ const chartArgTypes = {
         table: { category: 'Display' },
     },
 
+    showMarker: {
+        control: 'boolean',
+        description: 'Show or hide hover markers and highlighting',
+        table: { category: 'Display' },
+    },
+
     brush: {
         control: 'boolean',
         description: 'Range brush under the chart (drag its edges or window), and drag a zone on the chart itself to zoom. Once zoomed: scroll sideways, shift + drag or two fingers to move the zone. Double-click the chart to reset',
@@ -878,6 +894,12 @@ const chartArgTypes = {
 
 const radialArgTypes = {
     groups: groupsArgType,
+
+    showMarker: {
+        control: 'boolean',
+        description: 'Show or hide hover markers and segment highlighting',
+        table: { category: 'Display' },
+    },
 
     full: {
         control: 'boolean',
@@ -915,6 +937,12 @@ const radialArgTypes = {
 
 const hbarArgTypes = {
     groups: groupsArgType,
+
+    showMarker: {
+        control: 'boolean',
+        description: 'Show or hide hover markers and segment highlighting',
+        table: { category: 'Display' },
+    },
 
     segmented: {
         control: 'boolean',
@@ -975,6 +1003,12 @@ const heatmapArgTypes = {
         control: 'boolean',
         description: 'Less / More legend and the range',
     },
+
+    showMarker: {
+        control: 'boolean',
+        description: 'Show or hide the hover marker and cell highlighting',
+        table: { category: 'Display' },
+    },
 };
 
 // Shared default arguments
@@ -993,6 +1027,7 @@ const defaultChartArgs = {
     showXGrid: false,
     showYGrid: true,
     showCursor: true,
+    showMarker: true,
     brush: false,
     showAxisLine: true,
     headroom: 0,
@@ -1007,6 +1042,7 @@ const defaultRadialArgs = {
     max: 1830,
     data: [450, 360, 450, 300],
     centerLabel: 'Visitors',
+    showMarker: true,
 };
 
 const defaultHeatmapArgs = {
@@ -1016,6 +1052,7 @@ const defaultHeatmapArgs = {
     showXAxis: false,
     showYAxis: false,
     showLegend: true,
+    showMarker: true,
     containerWidth: 400,
     containerHeight: 230,
 };
@@ -1027,6 +1064,7 @@ const defaultHBarArgs = {
     startColor: 'purple',
     max: 1000,
     data: [450, 360, 200, 300],
+    showMarker: true,
     containerWidth: 440,
 };
 
@@ -1052,6 +1090,7 @@ const createChartStory = (displayName, chartType, { labels = EN_LABELS, cards = 
             showXGrid={a.showXGrid}
             showYGrid={a.showYGrid}
             showCursor={a.showCursor}
+            showMarker={a.showMarker}
             showAxisLine={a.showAxisLine}
             brush={a.brush}
             headroom={a.headroom}
@@ -1079,6 +1118,7 @@ const createRadialStory = (displayName, { labels = EN_LABELS, card = EN_CARDS.ra
             max={a.max}
             data={a.data}
             centerLabel={a.centerLabel}
+            showMarker={a.showMarker}
             startColor={a.startColor}
             containerWidth={a.containerWidth}
             containerHeight={a.containerHeight}
@@ -1098,6 +1138,7 @@ const createHBarStory = (displayName, { labels = EN_LABELS, card = EN_CARDS.hbar
     render: (a) => (
         <HBarDemo
             segmented={a.segmented}
+            showMarker={a.showMarker}
             stackMode={a.stackMode}
             groups={a.groups}
             max={a.max}
@@ -1125,6 +1166,7 @@ const createHeatmapStory = (displayName, { labels = EN_LABELS, card = EN_CARDS.h
             showXAxis={a.showXAxis}
             showYAxis={a.showYAxis}
             showLegend={a.showLegend}
+            showMarker={a.showMarker}
             containerWidth={a.containerWidth}
             containerHeight={a.containerHeight}
             labels={labels}

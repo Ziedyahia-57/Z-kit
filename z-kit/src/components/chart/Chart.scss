@@ -60,7 +60,7 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
 
     --chart-text: var(--gray-950);
     --chart-muted: var(--gray-500);
-    --chart-grid: var(--gray-200);
+    --chart-grid: var(--gray-100);
     --chart-line: var(--gray-500);
     --chart-area-top: var(--gray-500);
     --chart-area-bottom: var(--gray-50);
@@ -100,7 +100,7 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
 
         --chart-text: var(--gray-50);
         --chart-muted: var(--gray-500);
-        --chart-grid: var(--gray-800);
+        --chart-grid: var(--gray-900);
         --chart-line: var(--gray-400);
         --chart-area-top: var(--gray-500);
         --chart-area-bottom: var(--gray-950);
@@ -1223,6 +1223,21 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+    }
+
+    // showMarker={false}: give back the room kept for the marker
+    &--no-marker &__plot {
+        --chart-top: 0px;
+    }
+
+    // the top y-axis label is centred on the top grid line, so keep half its height
+    &--no-marker.chart--yaxis &__plot {
+        --chart-top: 7px;
+    }
+
+    // no crosshair when there is nothing to hover or select
+    &--static &__canvas {
+        cursor: default;
     }
 
     @media (prefers-reduced-motion: reduce) {
