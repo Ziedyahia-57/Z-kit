@@ -712,12 +712,15 @@ export const Attachment = ({
             </div>
 
             <Button
+                className="close"
                 variant="ghost"
+                monochrome={true}
                 size="small"
                 buttonType="icon"
                 colorScheme='neutralColor'
                 aria-label={actionLabel}
                 onClick={handleActionClick}
+
             >
                 {actionIcon}
             </Button>

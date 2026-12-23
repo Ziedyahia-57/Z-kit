@@ -283,14 +283,6 @@
 
     button.button.ghost {
         margin-inline-start: auto;
-
-        &:hover {
-            background: var(--gray-100) !important;
-
-            body[data-dark="true"] & {
-                background: var(--gray-700) !important;
-            }
-        }
     }
 }
 
