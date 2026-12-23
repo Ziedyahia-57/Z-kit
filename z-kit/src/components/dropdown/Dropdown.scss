@@ -199,6 +199,7 @@
 // ────────────────────────────────────────────────────────────────────────────
 
 .dropdown {
+    box-sizing: border-box;
     user-select: none;
     width: fit-content;
     // min-width: 145px;
@@ -379,6 +380,16 @@
 
     &.is-leaving.opens-upward .dropdown {
         transform: scale(0.96) translateY(4px);
+    }
+}
+
+// Same width as the trigger, but never narrower than the content
+.submenu-dropdown-portal.match-trigger {
+    width: anchor-size(width);
+    min-width: fit-content;
+
+    >.dropdown {
+        width: 100%;
     }
 }
 

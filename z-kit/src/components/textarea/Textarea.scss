@@ -2,15 +2,16 @@
 $width: 100%;
 
 .textarea {
-    display: inline-flex;
+    display: flex;
     flex-direction: column;
     gap: 8px;
     line-height: 1.5;
+    width: $width;
 
     .textarea-resize-row {
         position: absolute;
         inset-inline-end: 4px;
-        bottom: 8px;
+        bottom: 4px;
         display: flex;
         align-items: center;
         gap: 4px;
@@ -121,7 +122,9 @@ $width: 100%;
 
     .textarea-wrapper {
         position: relative;
-        display: inline-block;
+        width: $width;
+        max-width: 100%;
+        min-width: 150px;
     }
 
     .textarea-icon {
@@ -227,7 +230,6 @@ $width: 100%;
     &.icon-faded {
         .textarea-input {
             padding-inline-start: 16px;
-            width: calc($width + 21px);
         }
     }
 
@@ -236,6 +238,7 @@ $width: 100%;
         --caret-color: var(--gray-950);
 
         // field-sizing: content;
+        display: block;
         width: $width;
         overflow: hidden;
         padding-block: 12px 16px;

@@ -12,6 +12,8 @@ export class Textarea extends React.Component {
             initialHeight: 0,
         };
         this.textareaRef = React.createRef();
+        this.wrapperRef = React.createRef();
+        this._lastWidth = 0;
         this._resizeState = null;
         this.isInternalChange = false;
         this.heightAnimationTimeout = null;
@@ -79,9 +81,7 @@ export class Textarea extends React.Component {
         const textarea = this.textareaRef.current;
         if (!textarea) return;
 
-        const currentHeight = textarea.offsetHeight;
-
-        // Create a temporary clone to measure the target scrollHeight without interrupting active transitions
+        // Measure on a temporary clone so active transitions are not interrupted
         const clone = textarea.cloneNode(true);
         clone.removeAttribute('id');
         clone.removeAttribute('name');
@@ -90,34 +90,22 @@ export class Textarea extends React.Component {
         clone.style.height = 'auto';
         clone.style.transition = 'none';
 
-        // Insert clone into the same parent to inherit CSS variables, alignment, and styling classes
+        // Same parent, so the clone inherits width, variables and classes
         textarea.parentNode.appendChild(clone);
 
-        // Force a layout recalculation on the clone to get its target scrollHeight
         const neededHeight = Math.max(
             this.state.initialHeight,
             clone.scrollHeight
         );
 
-        // Clean up the clone immediately
         textarea.parentNode.removeChild(clone);
 
-        // Determine final target: use the larger of "needed" or "user-set"
+        // Use the larger of "needed" or "user-set"
         const targetHeight = (this._userSetHeight !== null && this._userSetHeight > neededHeight)
             ? this._userSetHeight
             : neededHeight;
 
-        if (currentHeight === targetHeight) {
-            textarea.style.height = `${targetHeight}px`;
-            return;
-        }
-
-        // Set to target height (this will trigger height transition smoothly while padding-inline-start/width transitions continue running)
         textarea.style.height = `${targetHeight}px`;
-    }
-
-    handleWindowResize = () => {
-        this.autoResize();
     }
 
     componentDidMount() {
@@ -132,7 +120,15 @@ export class Textarea extends React.Component {
             textarea.style.minHeight = `${intrinsicHeight}px`;
             textarea.style.height = `${intrinsicHeight}px`;
 
-            window.addEventListener('resize', this.handleWindowResize);
+            // Recalculate the height whenever the width changes
+            this.resizeObserver = new ResizeObserver(([entry]) => {
+                const { width } = entry.contentRect;
+                if (width === this._lastWidth) return;
+                this._lastWidth = width;
+                if (this._resizeState) return; // the drag handler is in control
+                this._frame = requestAnimationFrame(this.autoResize);
+            });
+            this.resizeObserver.observe(this.wrapperRef.current);
         }
     }
 
@@ -161,7 +157,8 @@ export class Textarea extends React.Component {
     componentWillUnmount() {
         window.removeEventListener('pointermove', this._onPointerMove);
         window.removeEventListener('pointerup', this._onPointerUp);
-        window.removeEventListener('resize', this.handleWindowResize);
+        this.resizeObserver?.disconnect();
+        cancelAnimationFrame(this._frame);
         if (this.heightAnimationTimeout) clearTimeout(this.heightAnimationTimeout);
     }
 
@@ -173,13 +170,13 @@ export class Textarea extends React.Component {
         const el = this.textareaRef.current;
         if (!el) return;
 
-        // Disable transitions during resize drag so width/height follow mouse instantly
+        // Disable transitions during drag so the size follows the pointer instantly
         el.style.transition = 'none';
 
         this._resizeState = {
             startX: e.clientX,
             startY: e.clientY,
-            startW: el.offsetWidth,
+            startW: this.wrapperRef.current.offsetWidth,
             startH: el.offsetHeight
         };
 
@@ -192,29 +189,26 @@ export class Textarea extends React.Component {
         e.preventDefault();
 
         const el = this.textareaRef.current;
-        if (!el) return;
+        const wrapper = this.wrapperRef.current;
+        if (!el || !wrapper) return;
 
         const { startX, startY, startW, startH } = this._resizeState;
         const isRtl = window.getComputedStyle(el).direction === 'rtl';
         const deltaX = e.clientX - startX;
-        const newW = Math.max(144, startW + (isRtl ? -deltaX : deltaX));
+        const maxW = wrapper.parentElement.clientWidth;
+        const newW = Math.min(maxW, Math.max(150, startW + (isRtl ? -deltaX : deltaX)));
 
-        el.style.width = `${newW}px`;
+        // At full width, clear the override so it follows the parent again
+        wrapper.style.width = newW >= maxW ? '' : `${newW}px`;
         el.style.height = 'auto';
 
-        // The absolute minimum the textarea is allowed to be right now (Removed limit)
         const minAllowedHeight = Math.max(
             this.state.initialHeight,
             el.scrollHeight
         );
-
-        // The height the mouse is trying to drag to
         const rawDragHeight = startH + (e.clientY - startY);
 
-        // Follow the mouse, but don't let it go below the minimum allowed height
-        const finalHeight = Math.max(minAllowedHeight, rawDragHeight);
-
-        el.style.height = `${finalHeight}px`;
+        el.style.height = `${Math.max(minAllowedHeight, rawDragHeight)}px`;
     }
 
     _onPointerUp = (e) => {
@@ -226,16 +220,11 @@ export class Textarea extends React.Component {
             const finalHeight = el.offsetHeight;
             const contentNeeds = Math.max(
                 this.state.initialHeight,
-                el.scrollHeight // Removed limit
+                el.scrollHeight
             );
 
-            // If the user dragged it taller than the text needs, save that height!
-            if (finalHeight > contentNeeds) {
-                this._userSetHeight = finalHeight;
-            } else {
-                // If they dragged it back down to fit the text, clear the override
-                this._userSetHeight = null;
-            }
+            // Keep a user-set height only if it is taller than the text needs
+            this._userSetHeight = finalHeight > contentNeeds ? finalHeight : null;
         }
 
         if (this._resizeState && e.currentTarget) {
@@ -290,7 +279,7 @@ export class Textarea extends React.Component {
         return (
             <div className={`textarea ${this.props.showIcon ? 'has-icon' : ''} ${shouldFadeOut ? 'icon-faded' : ''}`}>
                 <label className='textarea-label'><p>{this.props.label}</p></label>
-                <div className="textarea-wrapper">
+                <div className="textarea-wrapper" ref={this.wrapperRef}>
                     {this.renderIcon()}
                     <textarea
                         ref={this.textareaRef}

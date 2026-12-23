@@ -33,7 +33,7 @@ const getItemText = (item) =>
         .trim()
         .toLowerCase();
 
-export const Dropdown = ({ children, search, searchPlaceholder="Search...", maxHeight, contextMenu, adjustmentOffset = 18, forcedWidth, onWidthChange }) => {
+export const Dropdown = ({ children, search, searchPlaceholder = "Search...", maxHeight, contextMenu }) => {
     const [query, setQuery] = useState("");
     const [isHovered, setIsHovered] = useState(false);
     const [height, setHeight] = useState("auto");
@@ -75,21 +75,15 @@ export const Dropdown = ({ children, search, searchPlaceholder="Search...", maxH
 
         const resizeObserver = new ResizeObserver((entries) => {
             for (const entry of entries) {
-                const innerHeight = entry.contentRect.height - adjustmentOffset;
-
                 const style = window.getComputedStyle(dropdownEl);
                 const paddingTop = parseFloat(style.paddingTop) || 0;
                 const paddingBottom = parseFloat(style.paddingBottom) || 0;
-                const paddingLeft = parseFloat(style.paddingLeft) || 0;
-                const paddingRight = parseFloat(style.paddingRight) || 0;
                 const borderTop = parseFloat(style.borderTopWidth) || 0;
                 const borderBottom = parseFloat(style.borderBottomWidth) || 0;
-                const borderLeft = parseFloat(style.borderLeftWidth) || 0;
-                const borderRight = parseFloat(style.borderRightWidth) || 0;
                 const verticalSpacing = paddingTop + paddingBottom + borderTop + borderBottom;
-                const horizontalSpacing = paddingLeft + paddingRight + borderLeft + borderRight;
 
-                const contentHeight = innerHeight + verticalSpacing;
+                // .dropdown is border-box, so height includes padding and border
+                const contentHeight = Math.ceil(entry.contentRect.height + verticalSpacing);
                 const maxH = typeof maxHeight === "string" ? parseFloat(maxHeight) : maxHeight;
 
                 if (maxH && contentHeight > maxH) {
@@ -100,13 +94,6 @@ export const Dropdown = ({ children, search, searchPlaceholder="Search...", maxH
                     setIsOverflowing(false);
                 }
 
-                // Report this dropdown's natural (border-box) content width so an
-                // ancestor (e.g. DropdownWrapper) can sync a trigger's width to it.
-                // Note: once `forcedWidth` is applied below, this will simply
-                // report the forced value back — which is a no-op for the caller
-                // (same width in, same width out), so this can't feedback-loop.
-                onWidthChange?.(Math.ceil(entry.contentRect.width + horizontalSpacing));
-
                 if (!isInitializedRef.current) {
                     isInitializedRef.current = true;
                     requestAnimationFrame(() => setIsInitialized(true));
@@ -116,7 +103,7 @@ export const Dropdown = ({ children, search, searchPlaceholder="Search...", maxH
 
         resizeObserver.observe(innerEl);
         return () => resizeObserver.disconnect();
-    }, [maxHeight, adjustmentOffset, onWidthChange]);
+    }, [maxHeight]);
 
     const handleSearchChange = (value) => {
         const newQuery = typeof value === "string" ? value : value?.target?.value ?? "";
@@ -133,7 +120,6 @@ export const Dropdown = ({ children, search, searchPlaceholder="Search...", maxH
                     height,
                     maxHeight,
                     overflowY: isOverflowing ? "auto" : "hidden",
-                    ...(forcedWidth ? { width: `${forcedWidth}px` } : {}),
                 }}
                 onMouseEnter={() => setIsHovered(true)}
                 onMouseLeave={() => setIsHovered(false)}
@@ -385,7 +371,8 @@ export const GroupItem = ({
     const isInCone = (mx, my) => {
         if (!submenuRef.current) return false;
         const sr = submenuRef.current.getBoundingClientRect();
-        return pointInTriangle(mx, my, { x: sr.left, y: sr.top }, { x: sr.left, y: sr.bottom }, headPos);
+        const edge = pos.openLeft ? sr.right : sr.left;
+        return pointInTriangle(mx, my, { x: edge, y: sr.top }, { x: edge, y: sr.bottom }, headPos);
     };
 
     const openSubmenu = () => {
@@ -396,14 +383,15 @@ export const GroupItem = ({
         if (hasSubmenu && itemRef.current) {
             const rect = itemRef.current.getBoundingClientRect();
             const submenuWidth = 222; // only used as a rough "is there room" check now
-            const spaceRight = window.innerWidth - rect.right;
-            const openLeft = spaceRight < submenuWidth + 8;
+            const needed = submenuWidth + 8;
+            const spaceRight = document.documentElement.clientWidth - rect.right;
+            const isRTL = getComputedStyle(itemRef.current).direction === 'rtl';
+            // RTL mirrors LTR: prefer the left side, flip only if it won't fit
+            const openLeft = isRTL
+                ? !(rect.left < needed && spaceRight >= needed)
+                : spaceRight < needed;
 
-            setPos(
-                openLeft
-                    ? { top: rect.top, right: window.innerWidth - rect.left + 4, left: undefined }
-                    : { top: rect.top, left: rect.right + 4, right: undefined }
-            );
+            setPos({ top: rect.top, left: openLeft ? rect.left - 4 : rect.right + 4, openLeft });
             setHeadPos({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
         }
 
@@ -439,8 +427,9 @@ export const GroupItem = ({
         }
 
         const sr = submenuRef.current.getBoundingClientRect();
-        const p1 = { x: sr.left, y: sr.top };
-        const p2 = { x: sr.left, y: sr.bottom };
+        const edge = pos.openLeft ? sr.right : sr.left;
+        const p1 = { x: edge, y: sr.top };
+        const p2 = { x: edge, y: sr.bottom };
         const p3 = headPos;
         const minX = Math.min(p1.x, p2.x, p3.x);
         const maxX = Math.max(p1.x, p2.x, p3.x);
@@ -567,14 +556,17 @@ export const GroupItem = ({
                             className={`submenu-dropdown-portal${leaving ? " is-leaving" : ""}${hovered && !leaving ? " is-visible" : ""}`}
                             style={{
                                 top: pos.top,
-                                ...(pos.left !== undefined ? { left: pos.left } : { right: pos.right }),
+                                left: pos.left,
+                                // anchor the submenu's right edge when opening leftwards
+                                transform: pos.openLeft ? "translateX(-100%)" : undefined,
+                                width: "max-content",
                                 position: "fixed",
                                 zIndex: 1000,
                             }}
                             onMouseEnter={handleMouseEnterSubmenu}
                             onMouseLeave={() => { }}
                         >
-                            {React.cloneElement(submenuElement, { adjustmentOffset: 0 })}
+                            {submenuElement}
                         </div>,
                         document.body
                     )
@@ -600,13 +592,6 @@ export const DropdownWrapper = ({ children, offset = 4, value, onValueChange }) 
     const [posReady, setPosReady] = useState(false);
     const [opensUpward, setOpensUpward] = useState(false);
 
-    // The initial base width of the trigger.
-    // Applied to the trigger so it maintains its initial width, never expands when an option is selected,
-    // and never changes width after the dropdown opens.
-    const [syncedWidth, setSyncedWidth] = useState(null);
-    const dropdownNaturalWidthRef = useRef(0);
-    const initialTriggerWidthRef = useRef(0);
-
     const triggerRef = useRef(null);
     const dropdownRef = useRef(null);
     const closeTimerRef = useRef(null);
@@ -626,45 +611,17 @@ export const DropdownWrapper = ({ children, offset = 4, value, onValueChange }) 
         else otherChildren.push(child);
     });
 
-    // Measure the trigger's initial base width once and lock it.
-    const recomputeSyncedWidth = useCallback(() => {
-        const triggerEl = triggerRef.current;
-        if (!triggerEl) return;
+    // Unless it's a context menu, the dropdown follows the trigger's width
+    // through CSS anchor positioning (see Dropdown.scss).
+    const matchTrigger = !dropdownChild?.props.contextMenu;
+    const anchorName = `--dd-${React.useId().replace(/[^\w-]/g, '')}`;
 
-        if (!initialTriggerWidthRef.current) {
-            const prevTriggerWidth = triggerEl.style.width;
-            triggerEl.style.width = '';
-            const measuredTriggerW = triggerEl.offsetWidth;
-            triggerEl.style.width = prevTriggerWidth;
-            if (measuredTriggerW > 0) {
-                initialTriggerWidthRef.current = measuredTriggerW;
-            }
-        }
-
-        const initialW = initialTriggerWidthRef.current;
-        if (initialW > 0) {
-            setSyncedWidth((prev) => (prev === initialW ? prev : initialW));
-        }
-    }, []);
-
-    const handleDropdownWidthChange = useCallback((width) => {
-        if (width > 0) {
-            dropdownNaturalWidthRef.current = width;
-            recomputeSyncedWidth();
-        }
-    }, [recomputeSyncedWidth]);
-
-    // Run synchronous measurement on mount so layout does not jump/flicker
     useLayoutEffect(() => {
-        recomputeSyncedWidth();
-    }, [recomputeSyncedWidth]);
-
-    // Keep the trigger pinned to its initial base width.
-    useEffect(() => {
-        if (triggerRef.current) {
-            triggerRef.current.style.width = syncedWidth ? `${syncedWidth}px` : '';
-        }
-    }, [syncedWidth]);
+        const el = triggerRef.current;
+        if (!el) return;
+        el.style.setProperty('anchor-name', anchorName);
+        return () => el.style.removeProperty('anchor-name');
+    }, [anchorName]);
 
     const computePos = (dropdownEl) => {
         if (!triggerRef.current) return;
@@ -676,10 +633,8 @@ export const DropdownWrapper = ({ children, offset = 4, value, onValueChange }) 
         const shouldOpenUp = dropH > 0 && spaceBelow < dropH + offset && spaceAbove > spaceBelow;
         const top = shouldOpenUp ? rect.top - dropH - offset : rect.bottom + offset;
 
-        // Use the actual synced width (same value the dropdown is rendered
-        // at) rather than a heuristic, so left/right positioning lines up
-        // exactly with the dropdown's real rendered box in both LTR and RTL.
-        const dropW = syncedWidth ?? (triggerRef.current ? triggerRef.current.offsetWidth : 0);
+        // Real rendered width: may exceed the trigger's if the content is wider
+        const dropW = dropdownEl?.offsetWidth ?? rect.width;
 
         // RTL support: align to the trigger's "start" edge, which is its right
         // edge in RTL, not its left edge.
@@ -699,7 +654,7 @@ export const DropdownWrapper = ({ children, offset = 4, value, onValueChange }) 
         ro.observe(el);
         computePos(el);
         return () => ro.disconnect();
-    }, [isOpen, syncedWidth]);
+    }, [isOpen]);
 
     const close = useCallback(() => {
         setIsLeaving(true);
@@ -815,52 +770,26 @@ export const DropdownWrapper = ({ children, offset = 4, value, onValueChange }) 
 
     useEffect(() => () => { if (closeTimerRef.current) clearTimeout(closeTimerRef.current); }, []);
 
-    const triggerWidth = syncedWidth ?? triggerRef.current?.offsetWidth ?? 0;
-    const portalWidth = Math.max(triggerWidth, dropdownNaturalWidthRef.current);
-
     return (
         <DropdownWrapperContext.Provider value={{ isOpen, toggle, triggerRef, onSelect, registerSetValue }}>
             {triggerChild}
             {otherChildren}
-            {!isOpen && !isLeaving && dropdownChild &&
-                ReactDOM.createPortal(
-                    <div
-                        style={{
-                            position: "fixed",
-                            top: "-9999px",
-                            left: "-9999px",
-                            visibility: "hidden",
-                            pointerEvents: "none",
-                            zIndex: -9999,
-                        }}
-                        aria-hidden="true"
-                    >
-                        {React.cloneElement(dropdownChild, {
-                            onWidthChange: handleDropdownWidthChange,
-                        })}
-                    </div>,
-                    document.body
-                )
-            }
             {dropdownChild &&
                 ReactDOM.createPortal(
                     <div
                         ref={dropdownRef}
-                        className={`submenu-dropdown-portal${isLeaving ? " is-leaving" : ""}${isOpen && !isLeaving ? " is-visible" : ""}${opensUpward ? " opens-upward" : ""}`}
+                        className={`submenu-dropdown-portal${matchTrigger ? " match-trigger" : ""}${isLeaving ? " is-leaving" : ""}${isOpen && !isLeaving ? " is-visible" : ""}${opensUpward ? " opens-upward" : ""}`}
                         style={{
                             top: pos.top,
                             left: pos.left,
                             position: "fixed",
                             zIndex: 1000,
-                            width: portalWidth || undefined,
+                            positionAnchor: matchTrigger ? anchorName : undefined,
                             visibility: (isOpen || isLeaving) && posReady ? "visible" : "hidden",
                             pointerEvents: (isOpen && !isLeaving) ? "auto" : "none",
                         }}
                     >
-                        {React.cloneElement(dropdownChild, {
-                            forcedWidth: syncedWidth,
-                            onWidthChange: handleDropdownWidthChange,
-                        })}
+                        {dropdownChild}
                     </div>,
                     document.body
                 )
