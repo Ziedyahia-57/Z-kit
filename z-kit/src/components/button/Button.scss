@@ -320,3 +320,76 @@ $button-sizes: (
 
 
 }
+
+// Replaces the earlier .button-group block in Button.scss
+.button-group {
+    display: inline-flex;
+    align-items: stretch;
+
+    >.button {
+        height: auto;
+    }
+
+    >.button.button-toggle {
+        padding-inline: 0.5rem;
+    }
+
+    // The divider is the toggle's own border on the shared edge, so it takes
+    // each variant's and state's border color (ghost: same as its background).
+    // The main button drops its border on that edge.
+    &.dropdown-right {
+        >.button.button-main {
+            border-inline-end-width: 0;
+            border-start-end-radius: 0;
+            border-end-end-radius: 0;
+        }
+
+        >.button.button-toggle {
+            border-start-start-radius: 0;
+            border-end-start-radius: 0;
+        }
+    }
+
+    &.dropdown-left {
+        >.button.button-toggle {
+            border-start-end-radius: 0;
+            border-end-end-radius: 0;
+        }
+
+        >.button.button-main {
+            border-inline-start-width: 0;
+            border-start-start-radius: 0;
+            border-end-start-radius: 0;
+        }
+    }
+}
+
+.button-group {
+    .chevron {
+        display: inline-flex;
+        flex-shrink: 0;
+        margin-inline-start: auto;
+
+        svg {
+            width: 20px;
+            height: 20px;
+            // .button svg sets block-size, which would override height
+            block-size: 20px;
+            overflow: visible;
+        }
+
+        // Flip the shapes inside the SVG, not the SVG itself: the chevron
+        // flattens into a line and opens the other way, like a path morph
+        svg>* {
+            transform: scaleY(1);
+            transform-box: view-box;
+            transform-origin: center;
+            vector-effect: non-scaling-stroke; // keeps the line thickness
+            transition: transform 0.2s ease-in-out;
+        }
+    }
+
+    &.button-group--open .chevron svg>* {
+        transform: scaleY(-1);
+    }
+}

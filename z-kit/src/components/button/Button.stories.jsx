@@ -1,5 +1,15 @@
 import { Button } from "./Button";
 import { useEffect } from "react";
+import {
+  Dropdown,
+  DropdownGroup,
+  GroupTitle,
+  GroupItem,
+  Disc,
+  DropdownWrapper,
+  DropdownTrigger,
+} from "../dropdown/Dropdown";
+import { Save, SaveAll, FileOutput } from "lucide-react";
 
 // Decorator that responds to a darkMode arg
 const withDarkModeControl = (Story, context) => {
@@ -35,6 +45,36 @@ const withRTLControl = (Story, context) => {
   );
 };
 
+// GroupItem recognizes a literal <svg> as an icon, so wrap the Lucide icon in one
+const menuIcon = (Icon) => (
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+    <Icon width={24} height={24} />
+  </svg>
+);
+
+const renderDropdownButton = ({ darkmode, rtl, children, debugSafetyCone, ...args }) => (
+  <DropdownWrapper>
+    <DropdownTrigger>
+      <Button {...args}>
+        <Save />
+        {children}
+      </Button>
+    </DropdownTrigger>
+    <Dropdown maxHeight={250}>
+      <DropdownGroup>
+        <GroupItem mode="icon" debugSafetyCone={debugSafetyCone}>
+          {menuIcon(SaveAll)}
+          {rtl ? "حفظ باسم" : "Save as"}
+        </GroupItem>
+        <GroupItem mode="icon" debugSafetyCone={debugSafetyCone}>
+          {menuIcon(FileOutput)}
+          {rtl ? "تصدير" : "Export"}
+        </GroupItem>
+      </DropdownGroup>
+    </Dropdown>
+  </DropdownWrapper>
+);
+
 const meta = {
   title: "Z-kit/Button",
   component: Button,
@@ -56,7 +96,7 @@ const meta = {
     variant: {
       control: { type: "select" },
       name: "Variant",
-      options: ["primary", 'secondary', "outline", "ghost"],
+      options: ["primary", "secondary", "ghost"],
       description: "Defines the variant of the button",
     },
     monochrome: {
@@ -74,6 +114,13 @@ const meta = {
       control: { type: "boolean" },
       name: "Disabled",
       description: "Defines if the button is disabled",
+    },
+    dropdown: { control: "boolean", name: "Dropdown" },
+    dropdownPosition: {
+      control: "inline-radio",
+      options: ["left", "right"],
+      name: "Dropdown Position",
+      if: { arg: "dropdown" },
     },
     enableSound: {
       control: { type: "boolean" },
@@ -133,3 +180,26 @@ export const buttonRTL = {
     </Button>
   ),
 }
+
+export const buttonDropdown = {
+  name: "Button (dropdown)",
+  args: {
+    darkmode: false,
+    variant: "primary",
+    size: "medium",
+    monochrome: false,
+    disabled: false,
+    enableSound: true,
+    dropdown: true,
+    dropdownPosition: "right",
+    children: "Save",
+    onClick: () => console.log("Save clicked"),
+  },
+  render: renderDropdownButton,
+};
+
+export const buttonDropdownRTL = {
+  name: "Button (dropdown, rtl)",
+  args: { ...buttonDropdown.args, rtl: true, children: "حفظ" },
+  render: renderDropdownButton,
+};

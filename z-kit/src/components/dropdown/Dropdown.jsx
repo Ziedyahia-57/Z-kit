@@ -264,6 +264,9 @@ export const GroupItem = ({
                 iconElement = child;
             } else if (child.props?.viewBox && child.props?.xmlns) {
                 iconElement = child;
+            } else if (mode === 'icon' && !iconElement) {
+                // Icon components, e.g. from Lucide or react-icons
+                iconElement = child;
             } else {
                 restChildren.push(child);
             }
@@ -391,7 +394,7 @@ export const GroupItem = ({
                 ? !(rect.left < needed && spaceRight >= needed)
                 : spaceRight < needed;
 
-            setPos({ top: rect.top, left: openLeft ? rect.left - 4 : rect.right + 4, openLeft });
+            setPos({ top: rect.top, left: openLeft ? rect.left - 4 : rect.right + 4, openLeft, isRTL });
             setHeadPos({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
         }
 
@@ -555,7 +558,7 @@ export const GroupItem = ({
                     ReactDOM.createPortal(
                         <div
                             ref={submenuRef}
-                            className={`submenu-dropdown-portal${leaving ? " is-leaving" : ""}${hovered && !leaving ? " is-visible" : ""}`}
+                            className={`submenu-dropdown-portal${pos.isRTL ? " rtl" : ""}${leaving ? " is-leaving" : ""}${hovered && !leaving ? " is-visible" : ""}`}
                             style={{
                                 top: pos.top,
                                 left: pos.left,
@@ -593,6 +596,7 @@ export const DropdownWrapper = ({ children, offset = 4, value, onValueChange }) 
     const [pos, setPos] = useState({ top: 0, left: 0 });
     const [posReady, setPosReady] = useState(false);
     const [opensUpward, setOpensUpward] = useState(false);
+    const [rtl, setRtl] = useState(false);
 
     const triggerRef = useRef(null);
     const dropdownRef = useRef(null);
@@ -642,6 +646,7 @@ export const DropdownWrapper = ({ children, offset = 4, value, onValueChange }) 
         // RTL support: align to the trigger's "start" edge, which is its right
         // edge in RTL, not its left edge.
         const isRTL = getComputedStyle(triggerRef.current).direction === 'rtl';
+        setRtl(isRTL); // the portal is outside the .rtl ancestor
         const desiredLeft = isRTL ? rect.right - dropW : rect.left;
         const left = Math.max(8, Math.min(desiredLeft, window.innerWidth - dropW - 8));
 
@@ -783,7 +788,7 @@ export const DropdownWrapper = ({ children, offset = 4, value, onValueChange }) 
                     <div
                         ref={dropdownRef}
                         onPointerDownCapture={(e) => { insidePointerRef.current = e.nativeEvent; }}
-                        className={`submenu-dropdown-portal${matchTrigger ? " match-trigger" : ""}${isLeaving ? " is-leaving" : ""}${isOpen && !isLeaving ? " is-visible" : ""}${opensUpward ? " opens-upward" : ""}`}
+                        className={`submenu-dropdown-portal${rtl ? " rtl" : ""}${matchTrigger ? " match-trigger" : ""}${isLeaving ? " is-leaving" : ""}${isOpen && !isLeaving ? " is-visible" : ""}${opensUpward ? " opens-upward" : ""}`}
                         style={{
                             top: pos.top,
                             left: pos.left,
@@ -807,6 +812,11 @@ export const DropdownWrapper = ({ children, offset = 4, value, onValueChange }) 
 export const DropdownTrigger = ({ children }) => {
     const { toggle, triggerRef } = useContext(DropdownWrapperContext);
     const child = React.Children.only(children);
+
+    // Split buttons toggle from their own chevron
+    if (child.props.dropdown) {
+        return React.cloneElement(child, { ref: triggerRef });
+    }
 
     return React.cloneElement(child, {
         ref: triggerRef,
