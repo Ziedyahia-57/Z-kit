@@ -842,10 +842,12 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
 
     // one hbar per stack group
     &__hbar-rows {
+        container-type: inline-size; // lets the bars measure this width
         display: flex;
         flex-direction: column;
         gap: 4px;
         width: 100%;
+        min-width: 4rem;
     }
 
     &__hbar {
@@ -960,6 +962,16 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
     &--hbar &__marker-label {
         transition: none;
     }
+
+    // bar thickness is a share of its width, within sensible limits
+    &--hbar {
+        --chart-hbar-h: clamp(6px, 5cqw, 32px); // 1:20
+    }
+
+    &--hbar.chart--segmented {
+        --chart-hbar-h: clamp(24px, 15cqw, 72px);
+    }
+
 
     // ---------- heatmap ----------
     // rows = series, cells = data points. Shades come from --chart-heat-1..4 (+ --chart-heat-empty),
@@ -1227,7 +1239,11 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
 
     // showMarker={false}: give back the room kept for the marker
     &--no-marker &__plot {
-        --chart-top: 0px;
+        --chart-top: 0px
+    }
+
+    &--no-marker &__hbar-plot {
+        padding-top: 0px;
     }
 
     // the top y-axis label is centred on the top grid line, so keep half its height

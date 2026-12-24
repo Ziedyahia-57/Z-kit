@@ -1,146 +1,67 @@
 // Accordion.jsx with external control support
-import React from "react";
+import React, { useState } from "react";
 import PropTypes from "prop-types";
+import { ChevronDown } from "lucide-react";
 import "./Accordion.scss";
-import { motion, useAnimation } from "motion/react";
 import { soundManager } from "../../utils/soundUtils";
 import clickSoundFile from "../../assets/sounds/click.mp3";
 
 // Load sound once (could be done in a central location)
 soundManager.loadSound("click", clickSoundFile, 1);
 
-const ChevronDownIcon = React.forwardRef(
-  ({ duration = 0.2, ...props }, ref) => {
-    const controls = useAnimation();
-
-    React.useImperativeHandle(ref, () => ({
-      startAnimation: () => controls.start("animate"),
-      stopAnimation: () => controls.start("normal"),
-    }));
-
-    return (
-      <svg
-        xmlns="http://www.w3.org/2000/svg"
-        width="24"
-        height="24"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        {...props}
-      >
-        <motion.path
-          d="M6 9L12 15L18 9"
-          variants={{
-            normal: { d: "M6 9L12 15L18 9" },
-            animate: { d: "M6 15L12 9L18 15" },
-          }}
-          initial="normal"
-          animate={controls}
-          transition={{ duration }}
-        />
-      </svg>
-    );
-  },
-);
-
-ChevronDownIcon.displayName = "ChevronDownIcon";
-
 export class Accordion extends React.Component {
-  constructor(props) {
-    super(props);
-    // Use checked prop if provided, otherwise use internal state
-    const isControlled = props.checked !== undefined;
-    this.state = {
-      active: isControlled ? props.checked : false,
-      isControlled,
-    };
-    this.chevronRef = React.createRef();
-  }
+  state = { active: false };
 
-  // Sync internal state when controlled prop changes
-  componentDidUpdate(prevProps) {
-    if (this.state.isControlled && prevProps.checked !== this.props.checked) {
-      this.setState({ active: this.props.checked });
-      // Update chevron animation based on new state
-      if (this.props.checked) {
-        this.chevronRef.current?.startAnimation();
-      } else {
-        this.chevronRef.current?.stopAnimation();
-      }
-    }
+  // Controlled when `checked` is provided, otherwise internal state
+  isActive() {
+    return this.props.checked ?? this.state.active;
   }
 
   toggleAccordion = () => {
-    const { active, isControlled } = this.state;
-    const {
-      enableSound = true,
-      soundVolume = 1,
-      disabled = false,
-      onToggle,
-    } = this.props;
+    const { checked, enableSound, soundVolume, disabled, onToggle } =
+      this.props;
 
     if (disabled) return;
 
-    // Play sound using soundManager
     if (enableSound) {
       soundManager.play("click", soundVolume);
     }
 
-    const newActiveState = !active;
+    const next = !this.isActive();
 
-    // Handle animation
-    if (newActiveState) {
-      this.chevronRef.current?.startAnimation();
+    if (checked === undefined) {
+      this.setState({ active: next }, () => onToggle?.(next));
     } else {
-      this.chevronRef.current?.stopAnimation();
+      onToggle?.(next);
     }
+  };
 
-    if (!isControlled) {
-      // Uncontrolled mode - update internal state
-      this.setState({ active: newActiveState }, () => {
-        if (onToggle) {
-          onToggle(newActiveState);
-        }
-      });
-    } else {
-      // Controlled mode - just call onToggle
-      if (onToggle) {
-        onToggle(newActiveState);
-      }
+  handleKeyDown = (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault(); // stop Space from scrolling the page
+      this.toggleAccordion();
     }
   };
 
   render() {
-    const { question, answer, disabled = false, customClass = "" } = this.props;
-
-    const { active } = this.state;
+    const { question, answer, disabled, customClass, icon } = this.props;
+    const active = this.isActive();
 
     return (
       <div
-        className={`accordion ${disabled ? "accordion--disabled" : ""} ${customClass}`}
+        className={`accordion ${active ? "accordion--open" : ""} ${disabled ? "accordion--disabled" : ""} ${customClass}`}
         onClick={this.toggleAccordion}
+        onKeyDown={this.handleKeyDown}
         role="button"
         tabIndex={disabled ? -1 : 0}
         aria-expanded={active}
         aria-disabled={disabled}
-        onKeyPress={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            this.toggleAccordion();
-          }
-        }}
       >
         <div className="title">
           <h6>{question}</h6>
-          <ChevronDownIcon
-            ref={this.chevronRef}
-            duration={0.2}
-            width={20}
-            height={20}
-            strokeWidth={3}
-          />
+          <span className="chevron" aria-hidden="true">
+            {icon}
+          </span>
         </div>
         <div className={`content ${active ? "open" : "closed"}`}>
           <div>
@@ -160,7 +81,8 @@ Accordion.propTypes = {
   enableSound: PropTypes.bool,
   onToggle: PropTypes.func,
   customClass: PropTypes.string,
-  checked: PropTypes.bool, // New prop for controlled mode
+  checked: PropTypes.bool, // controlled mode
+  icon: PropTypes.node, // any down-pointing chevron SVG icon
 };
 
 Accordion.defaultProps = {
@@ -169,4 +91,49 @@ Accordion.defaultProps = {
   disabled: false,
   enableSound: true,
   soundVolume: 1,
+  customClass: "",
+  icon: <ChevronDown strokeWidth={2.5} />,
+};
+
+export function AccordionGroup({
+  children,
+  allowMultiple = false,
+  customClass = "",
+}) {
+  // Keys of open items, most recently opened last
+  const [openKeys, setOpenKeys] = useState([]);
+
+  const toggle = (key, isOpen) => {
+    setOpenKeys((prev) => {
+      const others = prev.filter((k) => k !== key);
+      if (!isOpen) return allowMultiple ? others : [];
+      return allowMultiple ? [...others, key] : [key];
+    });
+  };
+
+  return (
+    <div className={`accordion-group ${customClass}`}>
+      {React.Children.toArray(children).map((child) => {
+        const { checked, onToggle } = child.props;
+        const isOpen = allowMultiple
+          ? openKeys.includes(child.key)
+          : openKeys[openKeys.length - 1] === child.key;
+
+        return React.cloneElement(child, {
+          // An item with its own `checked` prop stays under your control
+          checked: checked ?? isOpen,
+          onToggle: (next) => {
+            toggle(child.key, next);
+            onToggle?.(next);
+          },
+        });
+      })}
+    </div>
+  );
+}
+
+AccordionGroup.propTypes = {
+  children: PropTypes.node,
+  allowMultiple: PropTypes.bool,
+  customClass: PropTypes.string,
 };

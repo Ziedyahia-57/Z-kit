@@ -1,5 +1,5 @@
-import { Accordion } from './Accordion';
-import { useEffect, useState } from 'react';
+import { Accordion, AccordionGroup } from './Accordion';
+import { useEffect } from 'react';
 
 // Decorator that responds to a darkMode arg
 const withDarkModeControl = (Story, context) => {
@@ -38,6 +38,7 @@ const withRTLControl = (Story, context) => {
 const meta = {
     title: "Z-kit/Accordion",
     component: Accordion,
+    subcomponents: { AccordionGroup },
     tags: ["autodocs"],
     decorators: [withDarkModeControl, withRTLControl],
     parameters: {
@@ -48,57 +49,16 @@ const meta = {
         },
     },
     argTypes: {
-        darkmode: {
-            control: { type: "boolean" },
-            name: "Dark Mode",
-            description: "Toggle dark mode theme",
-        },
-        accordionBehavior: {
-            control: { type: "radio" },
-            options: ["collapseOthers", "leaveOpen"],
-            name: "Accordion Behavior",
-            description: "Choose whether opening one accordion collapses others or leaves them open",
-        },
-        accordion1: {
-            control: "text",
-            name: "Accordion 1 - Question",
-            description: "The question of the first accordion",
-        },
-        answer1: {
-            control: "text",
-            name: "Accordion 1 - Answer",
-            description: "The answer of the first accordion",
-        },
-        accordion2: {
-            control: "text",
-            name: "Accordion 2 - Question",
-            description: "The question of the second accordion",
-        },
-        answer2: {
-            control: "text",
-            name: "Accordion 2 - Answer",
-            description: "The answer of the second accordion",
-        },
-        accordion3: {
-            control: "text",
-            name: "Accordion 3 - Question",
-            description: "The question of the third accordion",
-        },
-        answer3: {
-            control: "text",
-            name: "Accordion 3 - Answer",
-            description: "The answer of the third accordion",
-        },
-        disabled: {
-            control: "boolean",
-            name: "Disable All",
-            description: "Disable all accordions",
-        },
-        enableSound: {
-            control: "boolean",
-            name: "Enable Sound",
-            description: "Enable/disable click sounds",
-        },
+        darkmode: { control: "boolean", name: "Dark Mode", description: "Toggle dark mode theme" },
+        allowMultiple: { control: "boolean", name: "Allow Multiple", description: "Let more than one accordion stay open" },
+        accordion1: { control: "text", name: "Accordion 1 - Question", description: "Question of accordion 1" },
+        answer1: { control: "text", name: "Accordion 1 - Answer", description: "Answer of accordion 1" },
+        accordion2: { control: "text", name: "Accordion 2 - Question", description: "Question of accordion 2" },
+        answer2: { control: "text", name: "Accordion 2 - Answer", description: "Answer of accordion 2" },
+        accordion3: { control: "text", name: "Accordion 3 - Question", description: "Question of accordion 3" },
+        answer3: { control: "text", name: "Accordion 3 - Answer", description: "Answer of accordion 3" },
+        disabled: { control: "boolean", name: "Disable All", description: "Disable all accordions" },
+        enableSound: { control: "boolean", name: "Enable Sound", description: "Enable/disable click sounds" },
         soundVolume: {
             control: { type: "range", min: 0, max: 1, step: 0.1 },
             name: "Sound Volume",
@@ -109,142 +69,53 @@ const meta = {
 
 export default meta;
 
-// Wrapper component for multiple accordions with behavior control
-const AccordionGroup = ({
-    accordionBehavior = "collapseOthers",
-    accordion1 = "What is your return policy?",
-    answer1 = "We offer a 30-day return policy for all unused items in their original packaging.",
-    accordion2 = "How long does shipping take?",
-    answer2 = "Standard shipping takes 3-5 business days. Express shipping takes 1-2 business days.",
-    accordion3 = "Do you offer international shipping?",
-    answer3 = "Yes, we ship to over 50 countries worldwide. International shipping typically takes 7-14 business days.",
-    disabled = false,
-    enableSound = true,
-    soundVolume = 1,
-    ...props
-}) => {
-    const [expandedIndex, setExpandedIndex] = useState(null);
-    const [expandedStates, setExpandedStates] = useState([false, false, false]);
+const render = ({ allowMultiple, disabled, enableSound, soundVolume, ...args }) => (
+    <AccordionGroup allowMultiple={allowMultiple}>
+        {[1, 2, 3].map((i) => (
+            <Accordion
+                key={i}
+                question={args[`accordion${i}`]}
+                answer={args[`answer${i}`]}
+                disabled={disabled}
+                enableSound={enableSound}
+                soundVolume={soundVolume}
+            />
+        ))}
+    </AccordionGroup>
+);
 
-    const accordions = [
-        { question: accordion1, answer: answer1 },
-        { question: accordion2, answer: answer2 },
-        { question: accordion3, answer: answer3 },
-    ];
-
-    const handleToggle = (index, isOpen) => {
-        if (accordionBehavior === "collapseOthers") {
-            // Collapse others - only one open at a time
-            // Only update if we're opening, not closing
-            if (isOpen) {
-                setExpandedIndex(index);
-            } else {
-                setExpandedIndex(null);
-            }
-        } else {
-            // Leave open - toggle individual accordions
-            setExpandedStates(prev => {
-                const newStates = [...prev];
-                newStates[index] = isOpen;
-                return newStates;
-            });
-        }
-    };
-
-    // Get the expanded state for a specific accordion based on behavior
-    const getExpandedState = (index) => {
-        if (accordionBehavior === "collapseOthers") {
-            return expandedIndex === index;
-        } else {
-            return expandedStates[index];
-        }
-    };
-
-    return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            {accordions.map((accordion, index) => (
-                <Accordion
-                    key={index}
-                    question={accordion.question}
-                    answer={accordion.answer}
-                    disabled={disabled}
-                    enableSound={enableSound}
-                    soundVolume={soundVolume}
-                    checked={getExpandedState(index)}
-                    onToggle={(isOpen) => handleToggle(index, isOpen)}
-                />
-            ))}
-        </div>
-    );
+const sharedArgs = {
+    darkmode: false,
+    allowMultiple: false,
+    disabled: false,
+    enableSound: true,
+    soundVolume: 1,
 };
 
-// Main story with 3 accordions
 export const accordion = {
+    render,
     args: {
-        darkmode: false,
-        accordionBehavior: "collapseOthers",
+        ...sharedArgs,
         accordion1: "What is your return policy?",
         answer1: "We offer a 30-day return policy for all unused items in their original packaging. Returns are free within the continental US.",
         accordion2: "How long does shipping take?",
         answer2: "Standard shipping takes 3-5 business days. Express shipping takes 1-2 business days. Orders over $50 ship free!",
         accordion3: "Do you offer international shipping?",
         answer3: "Yes, we ship to over 50 countries worldwide. International shipping typically takes 7-14 business days. Shipping costs vary by destination.",
-        disabled: false,
-        enableSound: true,
-        soundVolume: 1,
-    },
-    render: (args) => {
-        const { accordionBehavior, accordion1, answer1, accordion2, answer2, accordion3, answer3, disabled, enableSound, soundVolume, darkmode } = args;
-        return (
-            <AccordionGroup
-                accordionBehavior={accordionBehavior}
-                accordion1={accordion1}
-                answer1={answer1}
-                accordion2={accordion2}
-                answer2={answer2}
-                accordion3={accordion3}
-                answer3={answer3}
-                disabled={disabled}
-                enableSound={enableSound}
-                soundVolume={soundVolume}
-                darkmode={darkmode}
-            />
-        );
     },
 };
 
 export const accordionRTL = {
     name: "Accordion (rtl)",
+    render,
     args: {
-        darkmode: false,
-        accordionBehavior: "collapseOthers",
+        ...sharedArgs,
+        rtl: true,
         accordion1: "ما هي سياسة الإرجاع الخاصة بكم؟",
         answer1: "نوفر سياسة إرجاع لمدة 30 يومًا لجميع المنتجات غير المستخدمة وفي عبواتها الأصلية. الإرجاع مجاني داخل الولايات المتحدة القارية.",
         accordion2: "كم تستغرق مدة الشحن؟",
         answer2: "يستغرق الشحن القياسي من 3 إلى 5 أيام عمل. ويستغرق الشحن السريع من يوم إلى يومي عمل. الطلبات التي تزيد قيمتها عن 50 دولارًا تُشحن مجانًا!",
         accordion3: "هل توفرون الشحن الدولي؟",
         answer3: "نعم، نقوم بالشحن إلى أكثر من 50 دولة حول العالم. يستغرق الشحن الدولي عادةً من 7 إلى 14 يوم عمل. تختلف تكلفة الشحن حسب وجهة التسليم.",
-        disabled: false,
-        enableSound: true,
-        soundVolume: 1,
-        rtl: true,
-    },
-    render: (args) => {
-        const { accordionBehavior, accordion1, answer1, accordion2, answer2, accordion3, answer3, disabled, enableSound, soundVolume, darkmode } = args;
-        return (
-            <AccordionGroup
-                accordionBehavior={accordionBehavior}
-                accordion1={accordion1}
-                answer1={answer1}
-                accordion2={accordion2}
-                answer2={answer2}
-                accordion3={accordion3}
-                answer3={answer3}
-                disabled={disabled}
-                enableSound={enableSound}
-                soundVolume={soundVolume}
-                darkmode={darkmode}
-            />
-        );
     },
 };

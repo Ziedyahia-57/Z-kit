@@ -1,10 +1,23 @@
 @use '../_tokens.scss';
 
+/* registered so the two halves of the branch stem can fade like any other colour */
+@property --sb-stem-top {
+    syntax: '<color>';
+    inherits: false;
+    initial-value: transparent;
+}
+
+@property --sb-stem-bottom {
+    syntax: '<color>';
+    inherits: false;
+    initial-value: transparent;
+}
+
 .sb {
     --sb-bg: var(--gray-25);
     --sb-fg: var(--gray-500);
     --sb-fg-active: var(--gray-950);
-    --sb-muted: var(--gray-600);
+    --sb-muted: var(--gray-800);
     --sb-border: var(--gray-100);
     --sb-hover: var(--gray-50);
     --sb-active: var(--gray-100);
@@ -12,6 +25,12 @@
     --sb-shadow: 0 12px 40px rgba(0, 0, 0, 0.16);
     --sb-ease: cubic-bezier(0.4, 0, 0.2, 1);
     --sb-dur: 100ms;
+    /* hover colour changes, kept apart from the slower open/close duration */
+    --sb-hover-dur: 150ms;
+
+    /* icons: every sidebar icon, the chevron included, takes its size from here */
+    --sb-icon-size: 0.8rem;
+    --sb-icon-stroke: 1.6;
 
     /* spacing tokens: every gap/padding below uses one of these two */
     --sb-pad: 8px;
@@ -26,7 +45,7 @@ body[data-dark="true"] .sb {
     --sb-bg: var(--gray-975);
     --sb-fg: var(--gray-500);
     --sb-fg-active: var(--gray-50);
-    --sb-muted: var(--gray-400);
+    --sb-muted: var(--gray-200);
     --sb-border: var(--gray-900);
     --sb-hover: var(--gray-950);
     --sb-active: var(--gray-900);
@@ -185,6 +204,13 @@ body[data-dark="true"] .sb {
     place-items: center;
 }
 
+/* the trigger can live outside .sb, so the stroke token needs a fallback */
+.sb__trigger svg {
+    width: 1.25rem;
+    height: 1.25rem;
+    stroke-width: var(--sb-icon-stroke, 1.6);
+}
+
 /* ---------- search ---------- */
 .sb__search {
     position: relative;
@@ -263,7 +289,8 @@ body[data-dark="true"] .sb {
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
-    font-size: 0.8125rem;
+    font-size: 0.7rem;
+    font-weight: 400;
     color: var(--sb-muted);
     opacity: 0;
     transition: opacity 120ms var(--sb-ease);
@@ -313,22 +340,31 @@ body[data-dark="true"] .sb {
     text-align: start;
     text-decoration: none;
     cursor: pointer;
+    /* declared on the resting state so leaving fades like entering, matching the branch */
+    transition: background var(--sb-hover-dur) var(--sb-ease), color var(--sb-hover-dur) var(--sb-ease);
 
     &>:last-child {
         margin-inline-end: var(--sb-gap);
     }
 }
 
+/* bridges the gap between rows, so hover doesn't blink off while moving between them */
+.sb__item::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    inset-inline: 0;
+    height: var(--sb-gap);
+}
+
 .sb__item:hover {
     background: var(--sb-hover);
     color: var(--sb-fg-active);
-    transition: background var(--sb-dur) var(--sb-ease), color var(--sb-dur) var(--sb-ease), border-color var(--sb-dur) var(--sb-ease);
 }
 
 .sb__item[data-active] {
     background: var(--sb-active);
     color: var(--sb-fg-active);
-    transition: background var(--sb-dur) var(--sb-ease), color var(--sb-dur) var(--sb-ease), border-color var(--sb-dur) var(--sb-ease);
 }
 
 .sb__item:disabled {
@@ -349,14 +385,17 @@ body[data-dark="true"] .sb {
     place-items: center;
     width: 32px;
     height: 32px;
+    /* for font icons and 1em-based SVGs */
+    font-size: var(--sb-icon-size);
     /* <SidebarItem color="…"> sets --sb-item-color on its own row only */
     color: var(--sb-item-color, inherit);
 }
 
-.sb__icon svg {
-    width: 0.8rem;
-    height: 0.8rem;
-    stroke-width: 1.6;
+.sb__icon svg,
+.sb__chev svg {
+    width: var(--sb-icon-size);
+    height: var(--sb-icon-size);
+    stroke-width: var(--sb-icon-stroke);
 }
 
 /* closed ⇄ open icon (folders): both faces share one grid cell and cross-fade,
@@ -403,13 +442,32 @@ body[data-dark="true"] .sb {
 
 .sb__chev {
     flex: none;
-    color: var(--sb-muted);
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 32px;
     opacity: 0;
-    transition: transform var(--sb-dur) var(--sb-ease), opacity 100ms var(--sb-ease);
+    transition: opacity 100ms var(--sb-ease);
 }
 
-.sb__chev[data-open] {
-    transform: rotate(180deg);
+/* non-scaling strokes are measured in screen px */
+.sb__chev svg {
+    overflow: visible;
+    stroke-width: 0.87px;
+}
+
+/* flip the shape inside the SVG: the chevron flattens into a line and opens
+   the other way, the same animation as the accordion */
+.sb__chev svg>* {
+    transform: scaleY(1);
+    transform-box: view-box;
+    transform-origin: center;
+    vector-effect: non-scaling-stroke;
+    transition: transform 200ms ease-in-out;
+}
+
+.sb__chev[data-open] svg>* {
+    transform: scaleY(-1);
 }
 
 /* ---------- submenus (folders) ---------- */
@@ -440,6 +498,7 @@ body[data-dark="true"] .sb {
     flex-direction: column;
     gap: var(--sb-gap);
     margin-inline: 16px 0;
+    isolation: isolate;
     /* line sits under the centre of the folder icon */
     padding-inline-start: var(--sb-pad);
 }
@@ -461,34 +520,86 @@ body[data-dark="true"] .sb {
     margin-bottom: var(--sb-gap);
 }
 
-/* elbow: comes down from the folder (or the previous item) and bends into this item */
-.sb__sublist>.sb__li::before {
+/* Two identical layers: the li draws the resting branch, .sb__trace draws the
+   highlight above it. Only colour and opacity change, never the stacking. */
+.sb__trace {
+    display: contents;
+}
+
+.sb__sublist>.sb__li::before,
+.sb__sublist>.sb__li::after,
+.sb__trace::before,
+.sb__trace::after {
     content: '';
     position: absolute;
     inset-inline-start: calc(var(--sb-pad) * -1);
-    top: calc(var(--sb-gap) * -1);
+    pointer-events: none;
+}
+
+/* curves */
+.sb__sublist>.sb__li::before,
+.sb__trace::after {
+    top: calc(16px - var(--sb-tree-r));
     width: var(--sb-pad);
-    height: calc(16px + var(--sb-gap));
-    /* ends at the vertical centre of the 32px item */
+    height: var(--sb-tree-r);
     border-inline-start: 1px solid var(--sb-border);
     border-bottom: 1px solid var(--sb-border);
     border-end-start-radius: var(--sb-tree-r);
-    pointer-events: none;
-    transition: border-color var(--sb-dur) var(--sb-ease);
 }
 
-/* fork: when there is a next sibling the straight line keeps running the full height of
-   this item, and the elbow above branches off it. The last item has no ::after, so its
-   line simply ends in the elbow. */
-.sb__sublist>.sb__li:not(:last-child)::after {
-    content: '';
-    position: absolute;
-    inset-inline-start: calc(var(--sb-pad) * -1);
+/* stems */
+.sb__sublist>.sb__li::after,
+.sb__trace::before {
     top: calc(var(--sb-gap) * -1);
-    bottom: calc(var(--sb-gap) * -1);
-    border-inline-start: 1px solid var(--sb-border);
-    pointer-events: none;
-    transition: border-color var(--sb-dur) var(--sb-ease);
+    bottom: 0;
+    width: 1px;
+}
+
+.sb__sublist>.sb__li::after {
+    background: var(--sb-border);
+}
+
+.sb__sublist>.sb__li:last-child::after,
+.sb__sublist>.sb__li:last-child>.sb__trace::before {
+    bottom: auto;
+    height: calc(16px - var(--sb-tree-r) + var(--sb-gap));
+}
+
+/* highlight layer: fixed above every resting line */
+.sb__trace::before,
+.sb__trace::after {
+    z-index: 1;
+}
+
+.sb__trace::after {
+    border-color: var(--sb-fg-active);
+    opacity: 0;
+    transition: opacity var(--sb-hover-dur) var(--sb-ease);
+}
+
+.sb__trace::before {
+    --sb-stem-split: calc(16px - var(--sb-tree-r) + var(--sb-gap));
+    background: linear-gradient(var(--sb-stem-top) var(--sb-stem-split), var(--sb-stem-bottom) var(--sb-stem-split));
+    transition: --sb-stem-top var(--sb-hover-dur) var(--sb-ease), --sb-stem-bottom var(--sb-hover-dur) var(--sb-ease);
+}
+
+/* hover: trace every branch from the root folder down to the hovered item.
+   No ">" before .sb__item, so folders containing it match at any depth. */
+
+/* curve: the hovered item and each folder above it */
+.sb__sublist>.sb__li:has(.sb__item:hover)>.sb__trace::after {
+    opacity: 1;
+}
+
+/* stem down to that curve */
+.sb__sublist>.sb__li:has(.sb__item:hover)>.sb__trace::before {
+    --sb-stem-top: var(--sb-fg-active);
+}
+
+/* earlier siblings: the line runs all the way through them */
+.sb__sublist>.sb__li:has(~ .sb__li .sb__item:hover)>.sb__trace::before {
+    --sb-stem-top: var(--sb-fg-active);
+    --sb-stem-bottom: var(--sb-fg-active);
 }
 
 /* same height as top-level items so rows keep one rhythm */

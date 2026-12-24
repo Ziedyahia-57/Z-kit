@@ -1,7 +1,7 @@
 @use 'sass:color';
-@import url('https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,100..900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@100..900&display=swap');
 
-$font-family: 'Inter', system-ui, -apple-system, sans-serif;
+$font-family: 'Noto Sans Arabic', sans-serif;
 
 //primary color
 $primary-color: #0667F9;
@@ -129,6 +129,7 @@ p,
 span {
     font-size: 1rem;
     font-weight: 300;
+    line-height: 1.6;
     font-family: $font-family;
     -webkit-font-smoothing: antialiased;
     margin: 0;

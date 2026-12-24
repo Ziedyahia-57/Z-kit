@@ -9,11 +9,26 @@ import {
     useRef,
     useState,
 } from 'react';
-import { ChevronDown, Menu, Search as SearchIcon } from 'lucide-react';
+
+import { ChevronDown, Menu, Search as SearchGlyph } from 'lucide-react';
 
 import { Search } from '../search/Search';
 import { Separator } from '../separator/Separator';
 import './Sidebar.scss';
+
+/* -------------------------------------------------------------------------- */
+/*  Icons                                                                     */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Every built-in icon is chosen here. To swap libraries, change the import above
+ * and these three values. Size and stroke live in Sidebar.scss.
+ */
+const ICONS = {
+    chevron: <ChevronDown />, // should point down
+    menu: <Menu />,
+    search: <SearchGlyph />,
+};
 
 /* -------------------------------------------------------------------------- */
 /*  Contexts                                                                  */
@@ -27,6 +42,8 @@ const DepthContext = createContext(0);
 const SearchContext = createContext('');
 /** true for items living under a submenu whose own label matched the query */
 const MatchedContext = createContext(false);
+/** Folder chevron, set once on <Sidebar chevronIcon={…}>. */
+const ChevronContext = createContext(ICONS.chevron);
 
 const cx = (...c) => c.filter(Boolean).join(' ');
 
@@ -159,6 +176,7 @@ export function SidebarProvider({
 /**
  * <SidebarTrigger action="toggle" | "open" | "partial" | "close" />
  * Renders a button by default; pass `as` to render something else.
+ * Pass any icon as children to replace the default.
  */
 export function SidebarTrigger({
     action = 'toggle',
@@ -186,7 +204,7 @@ export function SidebarTrigger({
                 if (!e.defaultPrevented) run();
             }}
         >
-            {children ?? <Menu size={20} strokeWidth={1.6} />}
+            {children ?? ICONS.menu}
         </Comp>
     );
 }
@@ -217,7 +235,7 @@ export function SidebarGroup({ title, children, className }) {
             aria-label={typeof title === 'string' ? title : undefined}
         >
             <div className={cx('sb__head', title && 'sb__head--titled')}>
-                {title && <span className="sb__title">{title}</span>}
+                {title && <small className="sb__title">{title}</small>}
                 <div className="sb__sep" aria-hidden="true">
                     <Separator orientation="horizontal" />
                 </div>
@@ -255,6 +273,7 @@ export function SidebarItem({
 }) {
     const { expanded } = useContext(ExpandedContext);
     const depth = useContext(DepthContext);
+    const chevronIcon = useContext(ChevronContext);
     const sb = useSidebar();
     const hasSub = Children.count(children) > 0;
     const [open, setOpen] = useState(defaultOpen);
@@ -294,6 +313,7 @@ export function SidebarItem({
 
     return (
         <li className="sb__li">
+            {depth > 0 && <span className="sb__trace" aria-hidden="true" />}
             <Comp
                 className={cx('sb__item', depth > 0 && 'sb__item--sub', className)}
                 href={href}
@@ -329,7 +349,11 @@ export function SidebarItem({
                 {badge != null && expanded && (
                     <small className="sb__badge">{badge}</small>
                 )}
-                {hasSub && <ChevronDown className="sb__chev" size={16} data-open={isOpen || undefined} />}
+                {hasSub && (
+                    <span className="sb__chev" data-open={isOpen || undefined} aria-hidden="true">
+                        {chevronIcon}
+                    </span>
+                )}
             </Comp>
 
             {hasSub && (
@@ -385,6 +409,9 @@ function SidebarBody({
     searchValue,
     onSearchChange,
     showToggle = true,
+    menuIcon = ICONS.menu, // icons: any element from any library
+    searchIcon = ICONS.search,
+    chevronIcon = ICONS.chevron,
     expandOnHover = false,
     openWidth = 224, // minimum + initial width of the open sidebar
     resizable = true,
@@ -624,9 +651,7 @@ function SidebarBody({
                                     aria-label={state === 'open' ? 'Collapse sidebar' : 'Expand sidebar'}
                                     aria-expanded={state === 'open'}
                                 >
-                                    <span className="sb__icon">
-                                        <Menu />
-                                    </span>
+                                    <span className="sb__icon">{menuIcon}</span>
                                 </button>
                             )}
 
@@ -646,19 +671,23 @@ function SidebarBody({
                                         aria-label={searchPlaceholder}
                                         tabIndex={expanded ? -1 : 0}
                                     >
-                                        <span className="sb__icon">
-                                            <SearchIcon />
-                                        </span>
+                                        <span className="sb__icon">{searchIcon}</span>
                                     </button>
                                 </div>
                             )}
                         </div>
 
-                        <SearchContext.Provider value={activeQuery}>{children}</SearchContext.Provider>
+                        <ChevronContext.Provider value={chevronIcon}>
+                            <SearchContext.Provider value={activeQuery}>{children}</SearchContext.Provider>
+                        </ChevronContext.Provider>
                     </div>
 
                     {/* bottom: fixed */}
-                    {footer && <div className="sb__footer">{footer}</div>}
+                    {footer && (
+                        <ChevronContext.Provider value={chevronIcon}>
+                            <div className="sb__footer">{footer}</div>
+                        </ChevronContext.Provider>
+                    )}
                 </div>
             </aside>
         </ExpandedContext.Provider>

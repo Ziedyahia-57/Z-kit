@@ -290,6 +290,9 @@ const StoryCard = ({ title, value, unit, fill = false, children }) => (
     <>
         <style>
             {`
+                .hbar-card__title {
+                align-items: center;
+                }
                 .hbar-card__title,
                 .hbar-card__unit { color: var(--gray-600); }
 
@@ -359,6 +362,7 @@ const StoryCard = ({ title, value, unit, fill = false, children }) => (
                 style={
                     fill
                         ? {
+                            width: "100%",
                             flex: 1,
                             minHeight: 0,
                             display: 'flex',
@@ -660,6 +664,7 @@ const HBarDemo = ({
 
             <ResizableBox width={containerWidth} height="auto">
                 <StoryCard
+                    fill={true}
                     title={card.title}
                     value={formatCard(sum(values), card)}
                     unit={card.unit}

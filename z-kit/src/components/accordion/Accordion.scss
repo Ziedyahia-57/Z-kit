@@ -1,29 +1,61 @@
 @use '../tokens';
 
+// The group owns the width; items fill it
+.accordion-group {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 640px;
+    max-width: 100%;
+}
+
 // Base accordion styles
 .accordion {
+    box-sizing: border-box;
+    width: 100%;
     align-items: center;
     padding: 16px;
     background-color: var(--gray-50);
     border: 1px solid var(--gray-100);
     border-radius: 8px;
     color: var(--gray-950);
-    max-width: 640px;
-    display: inline-flex;
+    display: flex;
     flex-direction: column;
     line-height: 1.5;
-    // gap: 8px;
     cursor: pointer;
     transition: color 0.2s ease, background-color 0.2s ease, border 0.2s ease;
 
     .title {
-        display: inline-flex;
+        display: flex;
         width: 100%;
         align-items: center;
+        gap: 8px;
     }
 
-    svg {
+    .chevron {
+        display: inline-flex;
+        flex-shrink: 0;
         margin-inline-start: auto;
+
+        svg {
+            width: 20px;
+            height: 20px;
+            overflow: visible;
+        }
+
+        // Flip the shapes inside the SVG, not the SVG itself: the chevron
+        // flattens into a line and opens the other way, like a path morph
+        svg>* {
+            transform: scaleY(1);
+            transform-box: view-box;
+            transform-origin: center;
+            vector-effect: non-scaling-stroke; // keeps the line thickness
+            transition: transform 0.2s ease-in-out;
+        }
+    }
+
+    &.accordion--open .chevron svg>* {
+        transform: scaleY(-1);
     }
 
     .content {
@@ -43,12 +75,16 @@
         }
     }
 
+    &.accordion--disabled {
+        cursor: not-allowed;
+        opacity: 0.6;
+    }
+
     // Hover
-    &:hover:not(:disabled) {
+    &:hover:not(.accordion--disabled) {
         background-color: var(--gray-100);
         border-color: var(--gray-200);
     }
-
 
     // Dark Mode
     body[data-dark="true"] & {
@@ -61,10 +97,17 @@
         }
 
         // Hover
-        &:hover:not(:disabled) {
+        &:hover:not(.accordion--disabled) {
             background-color: var(--gray-800);
             border-color: var(--gray-700);
         }
+    }
 
+    @media (prefers-reduced-motion: reduce) {
+
+        .content,
+        .chevron svg>* {
+            transition: none;
+        }
     }
 }
