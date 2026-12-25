@@ -39,8 +39,9 @@ $button-sizes: (
     }
 
     svg {
-        block-size: 1.575cap;
-
+        // block-size: 1.575cap;
+        block-size: 1.401cap;
+        inline-size: auto;
     }
 
 }

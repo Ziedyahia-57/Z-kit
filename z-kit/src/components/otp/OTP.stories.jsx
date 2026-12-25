@@ -1,6 +1,82 @@
 import { OTP } from './OTP';
-import { useEffect } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Button } from '../button/Button';
 
+// O/0 and I/1 are left out because they are easy to confuse
+const DIGITS = '0123456789';
+const SAFE_DIGITS = '23456789';
+const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+
+const pick = (chars) => chars[Math.floor(Math.random() * chars.length)];
+
+const generateCode = (length, useLetters) => {
+    const pool = useLetters ? LETTERS + SAFE_DIGITS : DIGITS;
+    const code = Array.from({ length }, () => pick(pool));
+
+    // With letters on, guarantee at least one letter and one digit
+    if (useLetters && length > 1) {
+        const first = Math.floor(Math.random() * length);
+        const second = (first + 1 + Math.floor(Math.random() * (length - 1))) % length;
+        code[first] = pick(LETTERS);
+        code[second] = pick(SAFE_DIGITS);
+    }
+
+    return code.join('');
+};
+
+const OTPWithCode = ({ darkmode, rtl, slots = 6, allowAlphanumeric = false, errorText, ...props }) => {
+    const length = Math.max(1, Math.floor(slots) || 6);
+    const [round, setRound] = useState(0);
+    const [verified, setVerified] = useState(false);
+    const code = useMemo(
+        () => generateCode(length, allowAlphanumeric),
+        [length, allowAlphanumeric, round]
+    );
+
+    useEffect(() => setVerified(false), [code]);
+
+    const validate = useCallback(
+        (value) => value.toUpperCase() === code || errorText || 'Incorrect code',
+        [code, errorText]
+    );
+    const handleComplete = useCallback(() => setVerified(true), []);
+    const handleValueChange = useCallback(
+        (value) => {
+            if (value.toUpperCase() !== code) setVerified(false);
+        },
+        [code]
+    );
+
+    return (
+        <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8 }}>
+            {/* The key clears the inputs whenever the code changes */}
+            <OTP
+                key={code}
+                {...props}
+                slots={length}
+                allowAlphanumeric={allowAlphanumeric}
+                errorMessage={errorText || undefined}
+                validate={validate}
+                onComplete={handleComplete}
+                onValueChange={handleValueChange}
+            />
+            <div style={{ color: darkmode ? 'var(--gray-50)' : 'var(--gray-950)' }}>
+                <p>Your code:{' '}
+                    <bdi dir="ltr" style={{ fontFamily: 'monospace', fontSize: 20, letterSpacing: 4 }}>
+                        {code}
+                    </bdi>
+                </p>
+            </div>
+            <Button variant="secondary" monochrome={true} size="medium" onClick={() => setRound((r) => r + 1)}>
+                New code
+            </Button>
+
+            <span role="status" style={{ color: darkmode ? 'var(--gray-50)' : 'var(--gray-950)' }}>
+                {verified ? 'Code verified' : ''}
+            </span  >
+        </div>
+    );
+};
 
 // Decorator that responds to a darkMode arg
 const withDarkModeControl = (Story, context) => {
@@ -41,6 +117,7 @@ const meta = {
     component: OTP,
     tags: ["autodocs"],
     decorators: [withDarkModeControl, withRTLControl],
+    render: (args) => <OTPWithCode {...args} />,
     parameters: {
         docs: {
             description: {
@@ -60,16 +137,16 @@ const meta = {
             description: "Label for the input",
         },
         slots: {
-            control: { type: "number" },
+            control: { type: "number", min: 1, max: 10 },
             name: "Slots",
             description: "Control the number of slots for the input",
         },
         allowAlphanumeric: {
             control: { type: "boolean" },
             name: "Allow Alpha Numerals",
-            description: "Defines if the OTP input allows alpha numerals",
+            description: "Defines if the OTP input and generated code use letters",
         },
-        autofocus: {
+        autoFocus: {
             control: { type: "boolean" },
             name: "Autofocus",
             description: "Defines if the OTP input is focused on load",
@@ -79,16 +156,10 @@ const meta = {
             name: "Disabled",
             description: "Defines if the OTP input is disabled",
         },
-        error: {
-            control: { type: "boolean" },
-            name: "Error",
-            description: "Defines if the OTP input is in an error state",
-            if: { arg: "disabled", neq: "true" },
-        },
         errorText: {
             control: { type: "text" },
             name: "Error Text",
-            description: "Placeholder text for the OTP input",
+            description: "Message shown for a wrong or incomplete code",
         }
     }
 }
@@ -102,6 +173,7 @@ export const otp = {
         label: "OTP",
         disabled: false,
         slots: 6,
+        allowAlphanumeric: false,
     }
 }
 
@@ -112,6 +184,7 @@ export const otpRTL = {
         label: "رمز التحقق",
         disabled: false,
         slots: 6,
+        allowAlphanumeric: false,
         rtl: true,
     }
 }

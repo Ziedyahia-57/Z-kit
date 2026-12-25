@@ -965,11 +965,11 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
 
     // bar thickness is a share of its width, within sensible limits
     &--hbar {
-        --chart-hbar-h: clamp(6px, 5cqw, 32px); // 1:20
+        --chart-hbar-h: clamp(6px, 2.5cqw, 0.6rem);
     }
 
     &--hbar.chart--segmented {
-        --chart-hbar-h: clamp(24px, 15cqw, 72px);
+        --chart-hbar-h: clamp(24px, 15cqw, 2.5rem);
     }
 
 
