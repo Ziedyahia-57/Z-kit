@@ -110,14 +110,14 @@ export const Tooltip = ({
         if (!shortcut || shortcut.length === 0) return null;
 
         if (shortcutMethod === "grouped") {
-            return <Kbd mode="icons">{shortcut.join(" + ")}</Kbd>;
+            return <Kbd mode="icon">{shortcut.join(" + ")}</Kbd>;
         }
 
         if (shortcutMethod === "separated") {
             return (
                 <KbdGroup>
                     {shortcut.map((key, index) => (
-                        <Kbd key={index} mode="icons">{key}</Kbd>
+                        <Kbd key={index} mode="icon">{key}</Kbd>
                     ))}
                 </KbdGroup>
             );
@@ -129,7 +129,7 @@ export const Tooltip = ({
                     {shortcut.map((key, index) => (
                         <React.Fragment key={index}>
                             {index > 0 && <p>+</p>}
-                            <Kbd mode="icons">{key}</Kbd>
+                            <Kbd mode="icon">{key}</Kbd>
                         </React.Fragment>
                     ))}
                 </KbdGroup>

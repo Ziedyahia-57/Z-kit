@@ -29,7 +29,7 @@ const withRTLControl = (Story, context) => {
     const { rtl = false } = context.args;
 
     return (
-        <div className={rtl ? "rtl" : ""}>
+        <div className={rtl ? "rtl" : ""} dir={rtl ? "rtl" : "ltr"}>
             <Story />
         </div>
     );
@@ -109,14 +109,19 @@ const ToastDemo = (args) => {
             action: args.action,
             duration: args.duration,
             position: args.position,
-            action: args.action,
             enableSound: args.enableSound,
             neutral: args.neutral,
+            rtl: !!args.rtl,
             onAction: () => console.log("Action clicked")
         });
     };
 
-    return <Button variant="secondary" monochrome={true} onClick={showToast}><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-plus preview-icon"><path d="M5 12h14"/><path d="M12 5v14"/></svg> Add Event</Button>;
+    return (
+        <Button variant="secondary" monochrome={true} onClick={showToast}>
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-plus preview-icon"><path d="M5 12h14" /><path d="M12 5v14" /></svg>
+            {args.rtl ? "إضافة حدث" : "Add Event"}
+        </Button>
+    );
 };
 
 export const toastComponent = {
@@ -135,35 +140,16 @@ export const toastComponent = {
     },
 };
 
-const ToastDemoRTL = (args) => {
-    const showToast = () => {
-        toast({
-            type: args.type,
-            title: args.title,
-            description: args.description,
-            action: args.action,
-            duration: args.duration,
-            position: args.position,
-            action: args.action,
-            enableSound: args.enableSound,
-            neutral: args.neutral,
-            onAction: () => console.log("Action clicked")
-        });
-    };
-
-    return <Button variant="secondary" monochrome={true} onClick={showToast}><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-plus preview-icon"><path d="M5 12h14"/><path d="M12 5v14"/></svg> إضافة حدث</Button>;
-};
-
 export const toastComponentRTL = {
     name: "Toast (rtl)",
-    render: ToastDemoRTL,
+    render: ToastDemo,
     args: {
         type: "success",
         title: "تم إضافة الحدث",
         description: "الأحد، 3 ديسمبر الساعة 09:00 صباحًا.",
         action: "إلغاء",
         duration: 5000,
-        position: "bottom-left",
+        position: "bottom-right",
         enableSound: true,
         darkmode: false,
         neutral: false,

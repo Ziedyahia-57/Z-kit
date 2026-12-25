@@ -1,6 +1,7 @@
 import React from "react";
 import "./Kbd.scss";
 import PropTypes from "prop-types";
+import { Plus } from "lucide-react";
 
 export class KbdGroup extends React.Component {
     render() {

@@ -40,9 +40,9 @@ const renderToasts = () => {
 // visible window (4th+) keep counting down in the background instead of
 // being stuck "paused" until they scroll into view.
 const startEntryTimer = (entry) => {
-    if (entry.duration <= 0) return;
+    if (entry.duration <= 0 || entry.isLeaving) return;
     entry.startedAt = Date.now();
-    entry.timerId = setTimeout(() => entry.close(), entry.remaining);
+    entry.timerId = setTimeout(() => entry.dismiss(), entry.remaining);
 };
 
 const pauseEntryTimer = (entry) => {
@@ -245,14 +245,16 @@ const Toast = ({
     action,
     onAction,
     close,
+    dismiss,
+    isLeaving = false,
     offset,
     neutral = false,
+    rtl = false,
     isExpanded,
     toastOffset,
     stackMinWidth,
     onDimensionsChange,
 }) => {
-    const [isLeaving, setIsLeaving] = React.useState(false);
     const [isPaused, setIsPaused] = React.useState(false);
     const [hasEntered, setHasEntered] = React.useState(false);
     const elementRef = React.useRef(null);
@@ -276,14 +278,9 @@ const Toast = ({
     const isRightPos = position === 'top-right' || position === 'bottom-right';
     // Middle positions allow either direction.
 
-    const closeToast = React.useCallback(() => {
-        setIsLeaving(true);
-        setTimeout(close, 300);
-    }, [close]);
-
     const handleAction = () => {
         if (onAction) onAction();
-        closeToast();
+        dismiss();
     };
 
     const pauseTimer = React.useCallback(() => {
@@ -445,7 +442,7 @@ const Toast = ({
     };
 
     // Determine the actual class name based on neutral prop and dragging state
-    const toastClass = `toast ${neutral ? 'neutral' : type} ${position} ${isLeaving ? 'leaving' : ''} ${isDragging ? 'dragging' : ''} ${isSwipingOut ? 'swiping-out' : ''} ${hasEntered ? 'entered' : ''}`;
+    const toastClass = `toast ${neutral ? 'neutral' : type} ${position} ${rtl ? 'rtl' : ''} ${isLeaving ? 'leaving' : ''} ${isDragging ? 'dragging' : ''} ${isSwipingOut ? 'swiping-out' : ''} ${hasEntered ? 'entered' : ''}`;
 
     const handleAnimationEnd = (e) => {
         if (e.animationName.startsWith('fade-in')) {
@@ -456,6 +453,7 @@ const Toast = ({
     return (
         <div
             ref={elementRef}
+            dir={rtl ? 'rtl' : 'ltr'}
             className={toastClass}
             style={collapsedStyle}
             onPointerDown={handlePointerDown}
@@ -476,15 +474,15 @@ const Toast = ({
                 <Button
                     className="close"
                     variant="ghost"
-                    monochrome={true} 
+                    monochrome={true}
                     size="medium"
-                    onClick={closeToast}
+                    onClick={dismiss}
                     enableSound={enableSound}
                 >
                     <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M18 6 6 18" />
-                            <path d="m6 6 12 12" />
-                        </svg>
+                        <path d="M18 6 6 18" />
+                        <path d="m6 6 12 12" />
+                    </svg>
                 </Button>
             </div>
 
@@ -515,8 +513,11 @@ Toast.propTypes = {
     action: PropTypes.string,
     onAction: PropTypes.func,
     close: PropTypes.func.isRequired,
+    dismiss: PropTypes.func.isRequired,
+    isLeaving: PropTypes.bool,
     offset: PropTypes.number.isRequired,
     neutral: PropTypes.bool,
+    rtl: PropTypes.bool,
     isExpanded: PropTypes.bool.isRequired,
     toastOffset: PropTypes.number.isRequired,
     stackMinWidth: PropTypes.number,
@@ -532,7 +533,9 @@ export const toast = ({
     action,
     onAction,
     enableSound = true,
-    neutral = false
+    neutral = false,
+    // Defaults to the page direction; pass it when only part of the page is RTL
+    rtl = document.documentElement.dir === 'rtl',
 }) => {
     const id = toastId++;
 
@@ -541,6 +544,17 @@ export const toast = ({
         if (entry?.timerId) clearTimeout(entry.timerId);
         toasts.delete(id);
         renderToasts();
+    };
+
+    // Plays the exit animation, then removes the toast. Used by the timer,
+    // the close button and the action button.
+    const dismiss = () => {
+        const entry = toasts.get(id);
+        if (!entry || entry.isLeaving) return;
+        clearTimeout(entry.timerId);
+        entry.isLeaving = true;
+        renderToasts();
+        setTimeout(close, 300);
     };
 
     const entry = {
@@ -554,7 +568,10 @@ export const toast = ({
         onAction,
         enableSound,
         neutral,
+        rtl,
         close,
+        dismiss,
+        isLeaving: false,
         // Countdown state lives here so it survives the toast being
         // unmounted while hidden behind the visible-3 stack.
         remaining: duration,

@@ -9,64 +9,46 @@ $types: (
     'neutral': "gray"
 );
 
+// The keyframes use `translate` and `scale`, never `transform`, and leave one
+// end implicit. This keeps the stack scale and opacity that Toast.jsx sets
+// inline, so toasts behind the front one don't jump to full size.
+
 // ─── Enter animations ───────────────────────────────────────────────────────
 
 @keyframes fade-in-top {
-    0% {
-        transform: translateY(-50px);
+    from {
+        translate: 0 -50px;
         opacity: 0;
-    }
-
-    100% {
-        transform: translateY(0);
-        opacity: 1;
     }
 }
 
 @keyframes fade-in-bottom {
-    0% {
-        transform: translateY(50px);
+    from {
+        translate: 0 50px;
         opacity: 0;
-    }
-
-    100% {
-        transform: translateY(0);
-        opacity: 1;
     }
 }
 
 // ─── Exit animations (direction-aware, mirrors the entrance) ───────────────
 
 @keyframes fade-out {
-    0% {
-        opacity: 1;
-    }
-
-    100% {
+    to {
         opacity: 0;
     }
 }
 
 @keyframes fade-out-top {
-    0% {
-        transform: translateY(0) scale(1);
-        opacity: 1;
-    }
-
-    100% {
-        transform: translateY(-30px) scale(0.96);
+    to {
+        translate: 0 -30px;
+        scale: 0.96;
         opacity: 0;
     }
 }
 
 @keyframes fade-out-bottom {
-    0% {
-        transform: translateY(0) scale(1);
-        opacity: 1;
-    }
-
-    100% {
-        transform: translateY(30px) scale(0.96);
+    to {
+        translate: 0 30px;
+        scale: 0.96;
         opacity: 0;
     }
 }
@@ -305,6 +287,11 @@ $types: (
         animation-name: timer-shrink;
         animation-timing-function: linear;
         animation-fill-mode: forwards;
+    }
+
+    // In RTL the bar drains toward the right
+    &[dir="rtl"] .timer-fill {
+        transform-origin: right;
     }
 
     // Timer color follows the toast's semantic type.

@@ -67,6 +67,7 @@
 
         &.open {
             grid-template-rows: 1fr;
+            margin-top: 4px;
         }
 
         // Required inner wrapper for grid row collapse
