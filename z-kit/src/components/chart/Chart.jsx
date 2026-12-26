@@ -26,6 +26,8 @@ import './Chart.scss';
  *      hbar  -> each group (and each unstacked series) is its own row
  *  - `type` overrides `chartType` per series only when `mixed` is true.
  *  - `dashed` only applies to line series.
+ *  - scatter: each data point is one dot (x = number or category, y = value).
+ *    `type`, `dashed`, `stack`, `mixed` and `brush` have no effect.
  */
 
 /* ---------- helpers ---------- */
@@ -2217,11 +2219,265 @@ const HeatmapChart = ({
     );
 };
 
+/* ---------- scatter ---------- */
+
+const DOT_PAD = 7; // px kept free on every side, so edge dots (also when enlarged) stay inside the axes
+const SPOT_STEP = 40; // px: the spotlight drops one shade per step away from the hovered dot
+const HIT_RADIUS = 32; // px: how close the pointer must be to pick a point
+
+// x/y ticks on round values around the data. Unlike bars, a scatter axis need not start at zero.
+const niceDomain = (values, targetSteps, headroom = 0) => {
+    let min = values.length ? values.reduce((a, b) => Math.min(a, b)) : 0;
+    let max = values.length ? values.reduce((a, b) => Math.max(a, b)) : 1;
+    if (min === max) {
+        const pad = Math.abs(min) * 0.1 || 1;
+        min -= pad;
+        max += pad;
+    }
+    const step = niceStep((max - min) / targetSteps);
+    const first = Math.floor(min / step + 1e-9);
+    const count = Math.ceil(max / step - 1e-9) - first + headroom;
+    const ticks = Array.from({ length: count + 1 }, (_, i) => +((first + i) * step).toFixed(10));
+    return { lo: ticks[0], hi: ticks[ticks.length - 1], ticks };
+};
+
+const formatScatterX = (v) =>
+    typeof v !== 'number' ? String(v) : Math.abs(v) < 10000 ? String(+v.toFixed(2)) : formatCompactNumber(v);
+
+// Each data point is one dot. `x` is numeric; if any x is not a number, all x values
+// are treated as categories. `type`, `dashed` and `stack` have no effect.
+const ScatterChart = ({
+    series: seriesProp = EMPTY,
+    headroom = 0,
+    showXGrid = false,
+    showYGrid = true,
+    showCursor = true,
+    showAxisLine = true,
+    showMarker = true,
+    showXAxis = true,
+    showYAxis = false,
+    formatValue = formatCompactNumber, // (y, seriesIndex, series, point)
+    formatX = formatScatterX,
+    formatYAxis = (v) => formatValue(v),
+    className = '',
+}) => {
+    const rootRef = useRef(null);
+    const dataRef = useRef(null);
+    const [size, setSize] = useState({ width: 0, height: 0 });
+    const [hovered, setHovered] = useState(null); // { k, i }
+    const [pinned, setPinned] = useState(false);
+    const [active, setActive] = useState(false);
+    const lastRef = useRef(null);
+    const rtl = useIsRtl(rootRef);
+
+    const series = useNormalizedSeries(seriesProp);
+    const multi = series.length > 1;
+    const colors = useMemo(() => series.map((s, k) => resolveColor(s.color, k, multi)), [series, multi]);
+
+    useEffect(() => {
+        const el = dataRef.current;
+        if (!el) return undefined;
+        const ro = new ResizeObserver(([entry]) =>
+            setSize({ width: entry.contentRect.width, height: entry.contentRect.height })
+        );
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, []);
+
+    const all = series.flatMap((s) => s.data);
+    const numericX = all.every((p) => p.x !== '' && Number.isFinite(Number(p.x)));
+    const categories = numericX ? EMPTY : [...new Set(all.map((p) => String(p.x)))];
+    const xValue = (p) => (numericX ? Number(p.x) : categories.indexOf(String(p.x)));
+
+    const ySteps = size.height > 0 ? Math.max(1, Math.min(4, Math.floor(size.height / MIN_ROW_PX))) : 4;
+    const xSteps = size.width > 0 ? Math.max(2, Math.min(6, Math.floor(size.width / 64))) : 4;
+    const yd = niceDomain(all.map((p) => p.y), ySteps, headroom);
+
+    let xd;
+    if (numericX) {
+        xd = niceDomain(all.map(xValue), xSteps);
+    } else {
+        const every = Math.max(1, Math.ceil(categories.length / xSteps));
+        xd = {
+            lo: -0.5,
+            hi: categories.length - 0.5,
+            ticks: categories.map((_, i) => i).filter((i) => i % every === 0),
+        };
+    }
+
+    // fractions of the plot, 0..1
+    const fx = (v) => {
+        const f = (v - xd.lo) / (xd.hi - xd.lo);
+        return rtl ? 1 - f : f;
+    };
+    const fy = (v) => (v - yd.lo) / (yd.hi - yd.lo);
+    // CSS positions and their pixel equivalents, both inset by DOT_PAD
+    const inset = (f) => `calc(${DOT_PAD}px + (100% - ${DOT_PAD * 2}px) * ${f})`;
+    const left = (v) => inset(fx(v));
+    const bottom = (v) => inset(fy(v));
+    const top = (v) => inset(1 - fy(v));
+    const toPx = (p, width, height) => ({
+        x: DOT_PAD + (width - DOT_PAD * 2) * fx(xValue(p)),
+        y: height - DOT_PAD - (height - DOT_PAD * 2) * fy(p.y),
+    });
+
+    const pick = (e) => {
+        const rect = dataRef.current?.getBoundingClientRect();
+        if (!rect || !showMarker) return;
+        const px = e.clientX - rect.left;
+        const py = e.clientY - rect.top;
+        let best = null;
+        let bestD = HIT_RADIUS;
+        series.forEach((s, k) => {
+            s.data.forEach((p, i) => {
+                const { x, y } = toPx(p, rect.width, rect.height);
+                const d = Math.hypot(px - x, py - y);
+                if (d <= bestD) {
+                    best = { k, i };
+                    bestD = d;
+                }
+            });
+        });
+        setHovered(best);
+        setPinned(e.pointerType === 'touch' && best !== null);
+    };
+
+    const dismiss = useCallback(() => {
+        setHovered(null);
+        setPinned(false);
+    }, []);
+    usePinnedDismiss(rootRef, pinned, dismiss);
+
+    const isHovering = showMarker && Boolean(series[hovered?.k]?.data[hovered.i]);
+    if (isHovering) lastRef.current = hovered;
+    const at = lastRef.current;
+    const point = at ? series[at.k]?.data[at.i] : undefined;
+
+    // fade the marker in only after it has been moved into place
+    useEffect(() => {
+        if (!isHovering) {
+            setActive(false);
+            return undefined;
+        }
+        const id = requestAnimationFrame(() => setActive(true));
+        return () => cancelAnimationFrame(id);
+    }, [isHovering]);
+
+    // shade by distance from the hovered dot: 0 (hovered) ... 4 (far away)
+    const spot = isHovering ? toPx(point, size.width, size.height) : null;
+    const levelOf = (p) => {
+        if (!spot) return IDLE_BAR_LEVEL;
+        const { x, y } = toPx(p, size.width, size.height);
+        return Math.min(MAX_BAR_LEVEL, Math.ceil(Math.hypot(x - spot.x, y - spot.y) / SPOT_STEP));
+    };
+
+    const xText = (v) => formatX(numericX ? v : categories[v]);
+    const guide = isHovering && active;
+
+    return (
+        <div
+            ref={rootRef}
+            className={`chart chart--scatter ${showXAxis ? 'chart--xaxis' : ''} ${showYAxis ? 'chart--yaxis' : ''} ${showAxisLine ? '' : 'chart--no-axisline'} ${showMarker ? '' : 'chart--no-marker chart--static'} ${className}`.replace(/\s+/g, ' ').trim()}
+        >
+            <div className="chart__plot">
+                <div
+                    className="chart__canvas"
+                    onPointerMove={pick}
+                    onPointerDown={pick}
+                    onPointerLeave={(e) => {
+                        if (e.pointerType !== 'touch') setHovered(null);
+                    }}
+                    onPointerCancel={dismiss}
+                >
+                    <div ref={dataRef} className="chart__data">
+                        <div className="chart__grid" aria-hidden="true">
+                            {showYGrid &&
+                                yd.ticks
+                                    .filter((t) => !(showXAxis && showAxisLine && t === yd.lo))
+                                    .map((t) => <i key={t} style={{ bottom: bottom(t) }} />)}
+                        </div>
+
+                        {showXGrid && (
+                            <div className="chart__gridx chart__gridx--glide" aria-hidden="true">
+                                {xd.ticks
+                                    .filter((t) => !(showYAxis && showAxisLine && t === xd.lo))
+                                    .map((t) => <i key={t} style={{ left: left(t) }} />)}
+                            </div>
+                        )}
+
+                        {showCursor && !showXGrid && point && (
+                            <i
+                                className={`chart__cursor ${guide ? 'chart__cursor--visible' : ''}`.trim()}
+                                style={{ left: left(xValue(point)), top: top(point.y) }}
+                                aria-hidden="true"
+                            />
+                        )}
+
+                        {showCursor && !showYGrid && point && (
+                            <i
+                                className={`chart__guide ${guide ? 'chart__guide--visible' : ''}`.trim()}
+                                style={{
+                                    top: top(point.y),
+                                    ...(rtl
+                                        ? { left: left(xValue(point)), right: 0 }
+                                        : { left: 0, width: left(xValue(point)) }),
+                                }}
+                                aria-hidden="true"
+                            />
+                        )}
+
+                        {series.map((s, k) =>
+                            s.data.map((p, i) => {
+                                const on = isHovering && hovered.k === k && hovered.i === i;
+                                const level = levelOf(p);
+                                return (
+                                    <i
+                                        key={`${k}-${i}`}
+                                        className={`chart__dot chart__dot--l${level} ${on ? 'chart__dot--hover' : ''} ${colors[k].className}`.replace(/\s+/g, ' ').trim()}
+                                        style={{ ...colors[k].style, left: left(xValue(p)), bottom: bottom(p.y) }}
+                                    />
+                                );
+                            })
+                        )}
+
+                        {showMarker && point && (
+                            <div
+                                className={`chart__marker ${guide ? 'chart__marker--visible' : ''}`.trim()}
+                                style={{ left: left(xValue(point)), bottom: bottom(point.y) }}
+                                aria-hidden="true"
+                            >
+                                <small className="chart__marker-label chart__marker-label--stack">
+                                    <b className="chart__marker-value">{formatValue(point.y, at.k, series[at.k], point)}</b>
+                                    <span className="chart__marker-sub">{formatX(numericX ? Number(point.x) : point.x)}</span>
+                                </small>
+                                <i className="chart__marker-line" />
+                            </div>
+                        )}
+                    </div>
+                </div>
+
+                <div className="chart__yaxis" aria-hidden="true">
+                    {yd.ticks.map((t) => (
+                        <small key={t} style={{ bottom: bottom(t) }}>{formatYAxis(t)}</small>
+                    ))}
+                </div>
+            </div>
+
+            <div className={`chart__axis${showXAxis && all.length ? '' : ' chart__axis--hidden'}`}>
+                {xd.ticks.map((t) => (
+                    <small key={t} style={{ left: left(t) }}>{xText(t)}</small>
+                ))}
+            </div>
+        </div>
+    );
+};
+
 /* ---------- entry point ---------- */
 
 export const Chart = (props) => {
     if (props.chartType === 'radial') return <RadialChart {...props} />;
     if (props.chartType === 'hbar') return <HBarChart {...props} />;
     if (props.chartType === 'heatmap') return <HeatmapChart {...props} />;
+    if (props.chartType === 'scatter') return <ScatterChart {...props} />;
     return <CartesianChart {...props} />;
 };

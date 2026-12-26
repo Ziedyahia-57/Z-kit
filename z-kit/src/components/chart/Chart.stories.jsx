@@ -185,6 +185,7 @@ const EN_CARDS = {
     area: { title: 'Net profit', prefix: '$', unit: 'USD' },
     bar: { title: 'Sales', unit: 'units' },
     radial: { title: 'Traffic', unit: 'visits' },
+    scatter: { title: 'Order value', prefix: '$', unit: 'average' },
     hbar: { title: 'Requests', unit: 'req' },
     heatmap: { title: 'Contributions', unit: 'chats' },
 };
@@ -194,6 +195,7 @@ const AR_CARDS = {
     area: { title: 'صافي الربح', prefix: '$', unit: 'USD' },
     bar: { title: 'المبيعات', unit: 'وحدة' },
     radial: { title: 'الزيارات', unit: 'زيارة' },
+    scatter: { title: 'قيمة الطلب', prefix: '$', unit: 'المتوسط' },
     hbar: { title: 'الطلبات', unit: 'طلب' },
     heatmap: { title: 'المساهمات', unit: 'محادثة' },
 };
@@ -638,6 +640,63 @@ const RadialDemo = ({
                         showMarker={showMarker}
                         formatValue={(v) => v}
                     />
+                </StoryCard>
+            </ResizableBox>
+        </div>
+    );
+};
+// Scatter demo: numeric x and y, one loosely correlated cloud per series
+const makeCloud = (count) => {
+    const slope = randomBetween(2, 7);
+    const base = randomBetween(50, 300);
+    return Array.from({ length: count }, () => {
+        const x = Math.round(randomBetween(1, 100));
+        return { x, y: Math.max(0, Math.round(base + slope * x + randomBetween(-90, 90))) };
+    });
+};
+
+// a new point follows the cloud: its y starts from the neighbour with the closest x
+const resizeCloud = (cloud, count) => {
+    const resized = cloud.slice(0, count);
+    while (resized.length < count) {
+        const x = Math.round(randomBetween(1, 100));
+        const near = resized.reduce((a, p) => (Math.abs(p.x - x) < Math.abs(a.x - x) ? p : a), resized[0] ?? { x, y: 300 });
+        resized.push({ x, y: Math.max(0, Math.round(near.y + randomBetween(-90, 90))) });
+    }
+    return resized;
+};
+
+const ScatterDemo = ({ points, seriesCount, startColor, containerWidth, containerHeight, labels, card, chartProps }) => {
+    const make = () => Array.from({ length: MAX_SERIES }, () => makeCloud(points));
+    const [clouds, setClouds] = useState(make);
+    const [auto, setAuto] = useState(false);
+
+    // keep the existing points: drop from the end, or append random ones
+    useEffect(() => {
+        setClouds((prev) => prev.map((cloud) => resizeCloud(cloud, points)));
+    }, [points]);
+
+    useEffect(() => {
+        if (!auto) return undefined;
+        const id = setInterval(() => {
+            setClouds((prev) => prev.map((c) => c.map((p) => ({ x: p.x, y: varyValue(p.y) }))));
+        }, 1500);
+        return () => clearInterval(id);
+    }, [auto]);
+
+    const series = clouds.slice(0, seriesCount).map((data, k) => ({
+        name: `Series ${k + 1}`,
+        color: colorAt(startColor, k),
+        data,
+    }));
+    const ys = series.flatMap((s) => s.data.map((p) => p.y));
+
+    return (
+        <div style={demoColumn}>
+            <Controls labels={labels} onRandomize={() => setClouds(make())} auto={auto} onToggleAuto={() => setAuto((a) => !a)} />
+            <ResizableBox width={containerWidth} height={containerHeight}>
+                <StoryCard fill title={card.title} value={formatCard(sum(ys) / Math.max(ys.length, 1), card)} unit={card.unit}>
+                    <Chart chartType="scatter" series={series} {...chartProps} />
                 </StoryCard>
             </ResizableBox>
         </div>
@@ -1135,6 +1194,27 @@ const createRadialStory = (displayName, { labels = EN_LABELS, card = EN_CARDS.ra
     argTypes: radialArgTypes,
     args: { ...defaultRadialArgs, ...args },
 });
+const SCATTER_CONTROLS = [
+    'points', 'seriesCount', 'startColor', 'showXAxis', 'showYAxis', 'showXGrid',
+    'showYGrid', 'showCursor', 'showMarker', 'showAxisLine', 'headroom',
+];
+
+const createScatterStory = (displayName, { labels = EN_LABELS, card = EN_CARDS.scatter, args = {} } = {}) => ({
+    name: displayName,
+    parameters: { resizableContainer: false },
+    render: ({ points, seriesCount, startColor, containerWidth, containerHeight, darkmode, rtl, ...chartProps }) => (
+        <ScatterDemo
+            {...{ points, seriesCount, startColor, containerWidth, containerHeight, labels, card, chartProps }}
+        />
+    ),
+    argTypes: Object.fromEntries(SCATTER_CONTROLS.map((key) => [key, chartArgTypes[key]])),
+    args: {
+        ...Object.fromEntries(SCATTER_CONTROLS.map((key) => [key, defaultChartArgs[key]])),
+        points: 30,
+        showYAxis: true,
+        ...args,
+    },
+});
 
 const createHBarStory = (displayName, { labels = EN_LABELS, card = EN_CARDS.hbar, args = {} } = {}) => ({
     name: displayName,
@@ -1200,6 +1280,8 @@ export const mixedChart = createChartStory('Mixed chart', 'bar', {
 
 export const radialChart = createRadialStory('Radial chart');
 
+export const scatterChart = createScatterStory('Scatter chart');
+
 export const hbarChart = createHBarStory('Hbar chart');
 
 export const heatmapChart = createHeatmapStory('Heatmap chart');
@@ -1234,6 +1316,12 @@ export const radialChartRTL = createRadialStory('Radial chart (rtl)', {
     labels: AR_LABELS,
     card: AR_CARDS.radial,
     args: { centerLabel: 'الزوار', rtl: true },
+});
+
+export const scatterChartRTL = createScatterStory('Scatter chart (rtl)', {
+    labels: AR_LABELS,
+    card: AR_CARDS.scatter,
+    args: { rtl: true },
 });
 
 export const hbarChartRTL = createHBarStory('Hbar chart (rtl)', {

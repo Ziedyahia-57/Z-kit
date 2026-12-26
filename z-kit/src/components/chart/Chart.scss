@@ -972,6 +972,30 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
         --chart-hbar-h: clamp(24px, 15cqw, 2.5rem);
     }
 
+    // ---------- scatter ----------
+    // same shade tokens as bars, so colors, dark theme and hover falloff carry over
+    &__dot {
+        position: absolute;
+        width: 8px;
+        height: 8px;
+        margin: 0 0 -4px -4px; // centres the dot; transform stays free for scaling
+        border-radius: 50%;
+        opacity: 0.85; // overlapping points stay readable
+        pointer-events: none;
+        transition: left 0.3s ease, bottom 0.3s ease, background-color 0.2s ease, transform 0.2s ease;
+        animation: chart-cell-in 0.3s ease backwards;
+
+        @for $i from 0 through 4 {
+            &--l#{$i} {
+                background-color: var(--chart-bar-l#{$i});
+            }
+        }
+
+        &--hover {
+            transform: scale(1.5);
+            opacity: 1;
+        }
+    }
 
     // ---------- heatmap ----------
     // rows = series, cells = data points. Shades come from --chart-heat-1..4 (+ --chart-heat-empty),
@@ -1308,6 +1332,11 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
         &__brush-shade,
         &__brush-handle::after {
             transition: none;
+        }
+
+        &__dot {
+            transition: none;
+            animation: none;
         }
     }
 }
