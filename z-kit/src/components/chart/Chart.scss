@@ -61,6 +61,7 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
     --chart-text: var(--gray-950);
     --chart-muted: var(--gray-500);
     --chart-grid: var(--gray-100);
+    --chart-grid-axis: var(--gray-200);
     --chart-line: var(--gray-500);
     --chart-area-top: var(--gray-500);
     --chart-area-bottom: var(--gray-50);
@@ -101,6 +102,7 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
         --chart-text: var(--gray-50);
         --chart-muted: var(--gray-500);
         --chart-grid: var(--gray-900);
+        --chart-grid-axis: var(--gray-800);
         --chart-line: var(--gray-400);
         --chart-area-top: var(--gray-500);
         --chart-area-bottom: var(--gray-950);
@@ -214,7 +216,7 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
         bottom: -1px; // sits on the plot's 1px border
         inset-inline: 0;
         height: 1px;
-        background-color: var(--chart-grid);
+        background-color: var(--chart-grid-axis);
         opacity: 0;
         pointer-events: none;
         transition: opacity 0.3s ease;
@@ -251,7 +253,7 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
             left: 0;
             right: 0;
             height: 1px;
-            background-color: var(--chart-grid);
+            background-color: var(--chart-grid-axis);
             -webkit-mask-image: repeating-linear-gradient(to right,
                     #000 0 var(--dash),
                     transparent var(--dash) calc(var(--dash) + var(--gap)));
@@ -562,7 +564,7 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
         bottom: 0;
         inset-inline-start: 0;
         width: 1px;
-        background-color: var(--chart-grid);
+        background-color: var(--chart-grid-axis);
         opacity: 0;
         pointer-events: none;
         transition: opacity 0.3s ease;
@@ -1208,6 +1210,12 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
         text-overflow: ellipsis;
         white-space: nowrap;
         animation: chart-heat-fade 0.3s ease;
+    }
+
+    // ---------- negative x: only the zero line moves to the middle, labels stay on the edge ----------
+    &--xneg &__data::before {
+        inset-inline-start: var(--chart-x-zero, 50%);
+        opacity: 1;
     }
 
     // ---------- axis outline off ----------

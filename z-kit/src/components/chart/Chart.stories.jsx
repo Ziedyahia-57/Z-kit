@@ -52,13 +52,13 @@ const MIXED_TYPES = ['bar', 'bar', 'line', 'line', 'area', 'line'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const labelAt = (i) => (i < 12 ? MONTHS[i] : `${MONTHS[i % 12]} ${Math.floor(i / 12) + 1}`);
 
-const buildSeries = ({ rows, count, startColor, stackMode, groups, mixed }) => {
+const buildSeries = ({ rows, count, startColor, stackMode, groups, mixed, negativeX }) => {
     const getStack = stackFor(stackMode, groups);
 
     return rows.slice(0, count).map((values, k) => ({
         name: `Series ${k + 1}`,
         color: colorAt(startColor, k),
-        data: values.map((y, i) => ({ x: labelAt(i), y })),
+        data: values.map((y, i) => ({ x: negativeX ? i - Math.floor(values.length / 2) : labelAt(i), y })),
         type: mixed ? MIXED_TYPES[k % MIXED_TYPES.length] : undefined,
         dashed: k % 2 === 1,
         stack: getStack(k),
@@ -70,18 +70,18 @@ const buildSeries = ({ rows, count, startColor, stackMode, groups, mixed }) => {
 const randomBetween = (min, max) =>
     Math.random() * (max - min) + min;
 
-const randomValue = (negative = false) =>
+const randomValue = (negativeY = false) =>
     Math.round(
-        negative
+        negativeY
             ? randomBetween(-250, 250)
             : randomBetween(250, 700)
     );
 
 // Generate realistic time-series data.
 // Combines a baseline, trend, seasonality and natural noise.
-const randomData = (count, negative = false) => {
+const randomData = (count, negativeY = false) => {
     // Give each click a clearly different overall shape and scale.
-    const baseline = negative
+    const baseline = negativeY
         ? randomBetween(-350, 350)
         : randomBetween(150, 950);
 
@@ -104,13 +104,13 @@ const randomData = (count, negative = false) => {
             seasonal +
             variation;
 
-        return Math.round(negative ? value : Math.max(0, value));
+        return Math.round(negativeY ? value : Math.max(0, value));
     });
 };
 
 // Generate the next point using the previous trend.
-const nextPoint = (values, negative = false) => {
-    const last = values[values.length - 1] ?? randomValue(negative);
+const nextPoint = (values, negativeY = false) => {
+    const last = values[values.length - 1] ?? randomValue(negativeY);
     const previous = values[values.length - 2] ?? last;
 
     const momentum = (last - previous) * 0.3;
@@ -127,16 +127,16 @@ const nextPoint = (values, negative = false) => {
         randomBetween(-volatility, volatility) +
         spike;
 
-    return Math.round(negative ? value : Math.max(0, value));
+    return Math.round(negativeY ? value : Math.max(0, value));
 };
 
 // Preserve existing values and extend the series naturally.
-const resizeData = (rows, points, negative = false) =>
+const resizeData = (rows, points, negativeY = false) =>
     rows.map((row) => {
         const resized = row.slice(0, points);
 
         while (resized.length < points) {
-            resized.push(nextPoint(resized, negative));
+            resized.push(nextPoint(resized, negativeY));
         }
 
         return resized;
@@ -408,7 +408,7 @@ const meta = {
 
         chartType: {
             control: 'inline-radio',
-            options: ['line', 'area', 'bar', 'radial', 'hbar', 'heatmap'],
+            options: ['line', 'area', 'bar', 'radial', 'hbar', 'scatter', 'heatmap'],
         },
 
         series: { control: 'object' },
@@ -480,7 +480,8 @@ const RandomChart = ({
     showMarker,
     brush,
     headroom,
-    negative = false,
+    negativeY = false,
+    negativeX = false,
     showAxisLine,
     containerWidth,
     containerHeight,
@@ -490,7 +491,7 @@ const RandomChart = ({
     const make = () =>
         Array.from(
             { length: MAX_SERIES },
-            () => randomData(points, negative)
+            () => randomData(points, negativeY)
         );
 
     const [rows, setRows] = useState(make);
@@ -498,13 +499,13 @@ const RandomChart = ({
 
     // Adjust the number of points without destroying existing data.
     useEffect(() => {
-        setRows((prev) => resizeData(prev, points, negative));
+        setRows((prev) => resizeData(prev, points, negativeY));
     }, [points]);
 
     // Generate a new dataset when negative mode changes.
     useEffect(() => {
         setRows(make());
-    }, [negative]);
+    }, [negativeY]);
 
     // Advance the chart naturally instead of regenerating everything.
     useEffect(() => {
@@ -514,15 +515,15 @@ const RandomChart = ({
             setRows((prev) =>
                 prev.map((row) => [
                     ...row.slice(1),
-                    nextPoint(row, negative),
+                    nextPoint(row, negativeY),
                 ])
             );
         }, 1500);
 
         return () => clearInterval(id);
-    }, [auto, negative]);
+    }, [auto, negativeY]);
 
-    const series = buildSeries({ rows, count: seriesCount, startColor, stackMode, groups, mixed });
+    const series = buildSeries({ rows, count: seriesCount, startColor, stackMode, groups, mixed, negativeX });
 
     return (
         <div style={demoColumn}>
@@ -645,44 +646,54 @@ const RadialDemo = ({
         </div>
     );
 };
-// Scatter demo: numeric x and y, one loosely correlated cloud per series
-const makeCloud = (count) => {
+// Scatter demo: numeric x and y, one loosely correlated cloud per series.
+// `negativeX` / `negativeY` spread that axis around zero.
+const scatterX = (negativeX) => Math.round(negativeX ? randomBetween(-50, 50) : randomBetween(1, 100));
+const scatterY = (y, negativeY) => Math.round(negativeY ? y : Math.max(0, y));
+
+const makeCloud = (count, negativeY, negativeX) => {
     const slope = randomBetween(2, 7);
-    const base = randomBetween(50, 300);
+    const base = negativeY ? randomBetween(-60, 60) : randomBetween(50, 300);
     return Array.from({ length: count }, () => {
-        const x = Math.round(randomBetween(1, 100));
-        return { x, y: Math.max(0, Math.round(base + slope * x + randomBetween(-90, 90))) };
+        const x = scatterX(negativeX);
+        return { x, y: scatterY(base + slope * (negativeX && !negativeY ? x + 50 : x) + randomBetween(-90, 90), negativeY) };
     });
 };
 
 // a new point follows the cloud: its y starts from the neighbour with the closest x
-const resizeCloud = (cloud, count) => {
+const resizeCloud = (cloud, count, negativeY, negativeX) => {
     const resized = cloud.slice(0, count);
     while (resized.length < count) {
-        const x = Math.round(randomBetween(1, 100));
-        const near = resized.reduce((a, p) => (Math.abs(p.x - x) < Math.abs(a.x - x) ? p : a), resized[0] ?? { x, y: 300 });
-        resized.push({ x, y: Math.max(0, Math.round(near.y + randomBetween(-90, 90))) });
+        const x = scatterX(negativeX);
+        const near = resized.reduce((a, p) => (Math.abs(p.x - x) < Math.abs(a.x - x) ? p : a), resized[0] ?? { x, y: 0 });
+        resized.push({ x, y: scatterY(near.y + randomBetween(-90, 90), negativeY) });
     }
     return resized;
 };
 
-const ScatterDemo = ({ points, seriesCount, startColor, containerWidth, containerHeight, labels, card, chartProps }) => {
-    const make = () => Array.from({ length: MAX_SERIES }, () => makeCloud(points));
+const ScatterDemo = ({ points, negativeY = false, negativeX = false, seriesCount, startColor, containerWidth, containerHeight, labels, card, chartProps }) => {
+    const make = () => Array.from({ length: MAX_SERIES }, () => makeCloud(points, negativeY, negativeX));
     const [clouds, setClouds] = useState(make);
     const [auto, setAuto] = useState(false);
 
     // keep the existing points: drop from the end, or append random ones
     useEffect(() => {
-        setClouds((prev) => prev.map((cloud) => resizeCloud(cloud, points)));
+        setClouds((prev) => prev.map((cloud) => resizeCloud(cloud, points, negativeY, negativeX)));
     }, [points]);
+
+    useEffect(() => {
+        setClouds(make());
+    }, [negativeY, negativeX]);
 
     useEffect(() => {
         if (!auto) return undefined;
         const id = setInterval(() => {
-            setClouds((prev) => prev.map((c) => c.map((p) => ({ x: p.x, y: varyValue(p.y) }))));
+            setClouds((prev) =>
+                prev.map((c) => c.map((p) => ({ x: p.x, y: scatterY(p.y + randomBetween(-30, 30), negativeY) })))
+            );
         }, 1500);
         return () => clearInterval(id);
-    }, [auto]);
+    }, [auto, negativeY]);
 
     const series = clouds.slice(0, seriesCount).map((data, k) => ({
         name: `Series ${k + 1}`,
@@ -887,9 +898,15 @@ const chartArgTypes = {
         description: 'single: one stack. multiple: stacks defined by groups',
     },
 
-    negative: {
+    negativeX: {
         control: 'boolean',
-        description: 'Include negative values (the x axis moves to the middle)',
+        description: 'Include negative x values (the y axis moves to the middle)',
+        table: { category: 'Display' },
+    },
+
+    negativeY: {
+        control: 'boolean',
+        description: 'Include negative y values (the x axis moves to the middle)',
         table: { category: 'Display' },
     },
 
@@ -1083,7 +1100,8 @@ const defaultChartArgs = {
     smooth: true,
     mixed: false,
     stackMode: 'single',
-    negative: false,
+    negativeY: false,
+    negativeX: false,
     seriesCount: 2,
     startColor: 'blue',
     showXAxis: true,
@@ -1146,7 +1164,8 @@ const createChartStory = (displayName, chartType, { labels = EN_LABELS, cards = 
             mixed={a.mixed}
             stackMode={a.stackMode}
             groups={a.groups}
-            negative={a.negative}
+            negativeY={a.negativeY}
+            negativeX={a.negativeX}
             seriesCount={a.seriesCount}
             startColor={a.startColor}
             showXAxis={a.showXAxis}
@@ -1195,23 +1214,22 @@ const createRadialStory = (displayName, { labels = EN_LABELS, card = EN_CARDS.ra
     args: { ...defaultRadialArgs, ...args },
 });
 const SCATTER_CONTROLS = [
-    'points', 'seriesCount', 'startColor', 'showXAxis', 'showYAxis', 'showXGrid',
-    'showYGrid', 'showCursor', 'showMarker', 'showAxisLine', 'headroom',
+    'points', 'negativeY', 'negativeX', 'seriesCount', 'startColor', 'showXAxis', 'showYAxis', 'showXGrid',
+    'showYGrid', 'showCursor', 'showMarker', 'brush', 'showAxisLine', 'headroom',
 ];
 
 const createScatterStory = (displayName, { labels = EN_LABELS, card = EN_CARDS.scatter, args = {} } = {}) => ({
     name: displayName,
     parameters: { resizableContainer: false },
-    render: ({ points, seriesCount, startColor, containerWidth, containerHeight, darkmode, rtl, ...chartProps }) => (
+    render: ({ points, negativeY, negativeX, seriesCount, startColor, containerWidth, containerHeight, darkmode, rtl, ...chartProps }) => (
         <ScatterDemo
-            {...{ points, seriesCount, startColor, containerWidth, containerHeight, labels, card, chartProps }}
+            {...{ points, negativeY, negativeX, seriesCount, startColor, containerWidth, containerHeight, labels, card, chartProps }}
         />
     ),
     argTypes: Object.fromEntries(SCATTER_CONTROLS.map((key) => [key, chartArgTypes[key]])),
     args: {
         ...Object.fromEntries(SCATTER_CONTROLS.map((key) => [key, defaultChartArgs[key]])),
         points: 30,
-        showYAxis: true,
         ...args,
     },
 });

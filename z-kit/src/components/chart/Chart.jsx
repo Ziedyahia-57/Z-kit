@@ -97,6 +97,22 @@ const CARTESIAN_TYPES = ['bar', 'line', 'area'];
 const EMPTY = [];
 const NO_POINTS = [];
 
+// Numeric x values that go below zero put x on a real, symmetric scale with 0 in the middle.
+// Returns null otherwise (x values are then evenly spaced labels, as before).
+const signedXScale = (series, bars) => {
+    const xs = series.flatMap((s) => s.data.map((p) => p.x));
+    if (!xs.every((x) => typeof x === 'number') || !xs.some((x) => x < 0) || !xs.some((x) => x > 0)) return null;
+    const sorted = [...new Set(xs)].sort((a, b) => a - b);
+    const gap = sorted.slice(1).reduce((m, x, i) => Math.min(m, x - sorted[i]), Infinity);
+    const step = Number.isFinite(gap) ? gap : 1;
+    // bars need half a step of room at both ends
+    const pad = bars ? step / 2 : 0;
+    // fitted to the data: no empty slot on either side, and zero sits where it really is
+    const from = sorted[0] - pad;
+    const span = sorted[sorted.length - 1] + pad - from;
+    return { span, step, at: (x) => (x - from) / span };
+};
+
 /* ---------- series API ---------- */
 
 const normalizeSeries = (input) =>
@@ -916,10 +932,14 @@ const CartesianChart = ({
     const hi = Math.max(lo + minSpan, Math.min(win.end, last));
     const zoomed = brush && hi - lo < last; // only a zoomed window has somewhere to go
 
-    const series = useMemo(
-        () => (brush ? allSeries.map((s) => ({ ...s, data: s.data.slice(lo, hi + 1) })) : allSeries),
-        [allSeries, brush, lo, hi]
-    );
+    const series = useMemo(() => {
+        // numeric x with negatives runs from left to right, so sort before the brush cuts its window
+        const xs = allSeries.flatMap((s) => s.data.map((p) => p.x));
+        const ordered = xs.every((x) => typeof x === 'number') && xs.some((x) => x < 0)
+            ? allSeries.map((s) => ({ ...s, data: [...s.data].sort((a, b) => a.x - b.x) }))
+            : allSeries;
+        return brush ? ordered.map((s) => ({ ...s, data: s.data.slice(lo, hi + 1) })) : ordered;
+    }, [allSeries, brush, lo, hi]);
     const seriesCount = series.length;
     const multi = seriesCount > 1;
 
@@ -929,6 +949,12 @@ const CartesianChart = ({
     );
     const hasBars = types.includes('bar');
     const hasCurves = types.some((t) => t !== 'bar');
+    const signed = useMemo(() => signedXScale(series, hasBars), [series, hasBars]);
+    // the x value of every column
+    const colX = useMemo(
+        () => series.reduce((a, s) => (s.data.length > a.length ? s.data : a), NO_POINTS).map((p) => p.x),
+        [series]
+    );
     const colors = useMemo(() => series.map((s, k) => resolveColor(s.color, k, multi)), [series, multi]);
 
     // equally long rows of numbers
@@ -1078,11 +1104,15 @@ const CartesianChart = ({
             if (rect.width === 0) return null;
             const raw = Math.min(Math.max((clientX - rect.left) / rect.width, 0), 1);
             const ratio = rtl ? 1 - raw : raw; // index 0 is on the right in rtl
+            if (signed) {
+                const far = (i) => Math.abs(signed.at(colX[i]) - ratio);
+                return colX.reduce((best, _, i) => (far(i) < far(best) ? i : best), 0);
+            }
             return hasBars
                 ? Math.min(Math.floor(ratio * count), count - 1)
                 : Math.round(ratio * (count - 1));
         },
-        [hasBars, count, rtl]
+        [hasBars, count, rtl, signed, colX]
     );
 
     const handlePointer = useCallback(
@@ -1113,19 +1143,21 @@ const CartesianChart = ({
     // In mixed charts the curves follow the bar centres, so lines and bars line up.
     const xAt = useCallback(
         (i) => {
-            const x = hasBars
-                ? ((i + 0.5) / count) * 100
-                : count > 1
-                    ? (i / (count - 1)) * 100
-                    : 50;
+            const x = signed
+                ? signed.at(colX[i]) * 100
+                : hasBars
+                    ? ((i + 0.5) / count) * 100
+                    : count > 1
+                        ? (i / (count - 1)) * 100
+                        : 50;
             return rtl ? 100 - x : x;
         },
-        [hasBars, count, rtl]
+        [hasBars, count, rtl, signed, colX]
     );
 
     // CSS `left` of a bar / point centre. Bars follow the (animated) column weights.
     const leftAt = (i) => {
-        if (!hasBars) return `${xAt(i)}%`;
+        if (!hasBars || signed) return `${xAt(i)}%`;
         const total = colW.reduce((a, b) => a + b, 0);
         if (total <= 0) return '50%';
         let cum = 0;
@@ -1540,6 +1572,7 @@ const CartesianChart = ({
     const renderBars = () => (
         <div className="chart__bars">
             {Array.from({ length: colCount }, (_, i) => {
+                if (signed && i >= count) return null;
                 const w = colW[i];
                 const level = isHovering ? Math.min(Math.abs(i - hovered), MAX_BAR_LEVEL) : IDLE_BAR_LEVEL;
                 const dir = rtl ? -1 : 1;
@@ -1554,6 +1587,13 @@ const CartesianChart = ({
                             // the gap before a column shrinks with its weight
                             marginInlineStart: i === 0 ? 0 : `calc(${w} * var(--chart-bar-gap))`,
                             transform: `translateX(${push}px)`,
+                            // signed x: each column sits on its value instead of in the flex row
+                            ...(signed && {
+                                position: 'absolute',
+                                marginInlineStart: 0,
+                                left: `calc(${xAt(i) - (signed.step / signed.span) * 50}% + var(--chart-bar-gap) / 2)`,
+                                width: `calc(${(signed.step / signed.span) * 100}% - var(--chart-bar-gap))`,
+                            }),
                         }}
                     >
                         {barSlots.map(({ members }, j) => {
@@ -1687,7 +1727,8 @@ const CartesianChart = ({
     return (
         <div
             ref={rootRef}
-            className={`chart chart--${chartType} ${showXAxis ? 'chart--xaxis' : ''} ${showYAxis ? 'chart--yaxis' : ''} ${hasNeg ? 'chart--negative' : ''} ${showAxisLine ? '' : 'chart--no-axisline'} ${showMarker ? '' : 'chart--no-marker'} ${showMarker || brush ? '' : 'chart--static'} ${className}`.trim()}
+            style={signed ? { '--chart-x-zero': `${signed.at(0) * 100}%` } : undefined}
+            className={`chart chart--${chartType} ${showXAxis ? 'chart--xaxis' : ''} ${showYAxis ? 'chart--yaxis' : ''} ${hasNeg ? 'chart--negative' : ''} ${signed ? 'chart--xneg' : ''} ${showAxisLine ? '' : 'chart--no-axisline'} ${showMarker ? '' : 'chart--no-marker'} ${showMarker || brush ? '' : 'chart--static'} ${className}`.trim()}
         >
             <div className="chart__plot" style={{ '--chart-marker-rows': markerRows }}>
                 <div
@@ -1729,9 +1770,11 @@ const CartesianChart = ({
 
                         {showXGrid && (
                             <div className={`chart__gridx ${hasBars ? '' : 'chart__gridx--glide'}`.trim()} aria-hidden="true">
-                                {axisLabels.map(({ i }) => (
-                                    <i key={i} style={{ left: leftAt(i) }} />
-                                ))}
+                                {axisLabels
+                                    .filter(({ i }) => !(signed && showAxisLine && colX[i] === 0))
+                                    .map(({ i }) => (
+                                        <i key={i} style={{ left: leftAt(i) }} />
+                                    ))}
                             </div>
                         )}
 
@@ -2221,12 +2264,15 @@ const HeatmapChart = ({
 
 /* ---------- scatter ---------- */
 
-const DOT_PAD = 7; // px kept free on every side, so edge dots (also when enlarged) stay inside the axes
+const DOT_PAD = 7; // px kept free at both ends of the x scale, so edge dots stay inside
+const DOT_EDGE = 6; // px: radius of an enlarged dot; dots closer to the top / bottom are nudged inwards
 const SPOT_STEP = 40; // px: the spotlight drops one shade per step away from the hovered dot
+const MIN_WINDOW = 0.05; // smallest brush window, as a share of the full x range
+const clamp01 = (v) => Math.min(Math.max(v, 0), 1);
 const HIT_RADIUS = 32; // px: how close the pointer must be to pick a point
 
-// x/y ticks on round values around the data. Unlike bars, a scatter axis need not start at zero.
-const niceDomain = (values, targetSteps, headroom = 0) => {
+// x ticks on round values around the data. (y uses buildScale, like the other cartesian charts.)
+const niceDomain = (values, targetSteps) => {
     let min = values.length ? values.reduce((a, b) => Math.min(a, b)) : 0;
     let max = values.length ? values.reduce((a, b) => Math.max(a, b)) : 1;
     if (min === max) {
@@ -2236,7 +2282,7 @@ const niceDomain = (values, targetSteps, headroom = 0) => {
     }
     const step = niceStep((max - min) / targetSteps);
     const first = Math.floor(min / step + 1e-9);
-    const count = Math.ceil(max / step - 1e-9) - first + headroom;
+    const count = Math.ceil(max / step - 1e-9) - first;
     const ticks = Array.from({ length: count + 1 }, (_, i) => +((first + i) * step).toFixed(10));
     return { lo: ticks[0], hi: ticks[ticks.length - 1], ticks };
 };
@@ -2248,7 +2294,7 @@ const formatScatterX = (v) =>
 // are treated as categories. `type`, `dashed` and `stack` have no effect.
 const ScatterChart = ({
     series: seriesProp = EMPTY,
-    headroom = 0,
+    headroom = 1,
     showXGrid = false,
     showYGrid = true,
     showCursor = true,
@@ -2256,6 +2302,7 @@ const ScatterChart = ({
     showMarker = true,
     showXAxis = true,
     showYAxis = false,
+    brush = false, // range brush over x: drag its edges or window, or drag a zone on the chart
     formatValue = formatCompactNumber, // (y, seriesIndex, series, point)
     formatX = formatScatterX,
     formatYAxis = (v) => formatValue(v),
@@ -2263,11 +2310,21 @@ const ScatterChart = ({
 }) => {
     const rootRef = useRef(null);
     const dataRef = useRef(null);
-    const [size, setSize] = useState({ width: 0, height: 0 });
+    const [size, setSize] = useState({ width: 0, height: 0, top: 0 });
     const [hovered, setHovered] = useState(null); // { k, i }
     const [pinned, setPinned] = useState(false);
     const [active, setActive] = useState(false);
     const lastRef = useRef(null);
+    const canvasRef = useRef(null);
+    const brushRef = useRef(null);
+    const dragRef = useRef(null); // brush drag
+    const gestureRef = useRef(null); // zone selection / pan on the chart
+    const touchesRef = useRef(new Map());
+    const liveRef = useRef(null); // latest values for the native wheel listener
+    const [win, setWin] = useState({ a: 0, b: 1 }); // visible share of the full x range
+    const [dragging, setDragging] = useState(false);
+    const [panning, setPanning] = useState(false);
+    const [sel, setSel] = useState(null); // selected zone on the chart, px
     const rtl = useIsRtl(rootRef);
 
     const series = useNormalizedSeries(seriesProp);
@@ -2278,7 +2335,7 @@ const ScatterChart = ({
         const el = dataRef.current;
         if (!el) return undefined;
         const ro = new ResizeObserver(([entry]) =>
-            setSize({ width: entry.contentRect.width, height: entry.contentRect.height })
+            setSize({ width: entry.contentRect.width, height: entry.contentRect.height, top: el.offsetTop })
         );
         ro.observe(el);
         return () => ro.disconnect();
@@ -2289,36 +2346,85 @@ const ScatterChart = ({
     const categories = numericX ? EMPTY : [...new Set(all.map((p) => String(p.x)))];
     const xValue = (p) => (numericX ? Number(p.x) : categories.indexOf(String(p.x)));
 
-    const ySteps = size.height > 0 ? Math.max(1, Math.min(4, Math.floor(size.height / MIN_ROW_PX))) : 4;
     const xSteps = size.width > 0 ? Math.max(2, Math.min(6, Math.floor(size.width / 64))) : 4;
-    const yd = niceDomain(all.map((p) => p.y), ySteps, headroom);
+    // full x range, and the part of it the brush shows
+    const allX = all.map(xValue);
+    const xMin = numericX ? (allX.length ? allX.reduce((m, v) => Math.min(m, v)) : 0) : -0.5;
+    const xMax = numericX ? (allX.length ? allX.reduce((m, v) => Math.max(m, v)) : 1) : categories.length - 0.5;
+    const xRange = xMax - xMin || 1;
+    const zoomed = brush && (win.a > 0 || win.b < 1);
+    const viewLo = xMin + win.a * xRange;
+    const viewHi = xMin + win.b * xRange;
+    const inView = (p) => !zoomed || (xValue(p) >= viewLo - 1e-9 && xValue(p) <= viewHi + 1e-9);
+    const shown = all.filter(inView);
+
+    // y scale: the same rules as the other cartesian charts
+    const hasNeg = shown.some((p) => p.y < 0);
+    const room = hasNeg ? size.height / 2 : size.height;
+    const rowsFit = size.height > 0 ? Math.max(1, Math.min(4, Math.floor(room / MIN_ROW_PX))) : 4;
+    const extents = shown.map((p) => Math.abs(p.y) * (hasNeg && showMarker ? 1.1 : 1));
+    const { niceMax, ticks } = buildScale(
+        extents,
+        hasNeg ? Math.min(2, rowsFit) : rowsFit,
+        showMarker ? headroom : 0,
+        !showMarker
+    );
+    const span = hasNeg ? niceMax * 2 : niceMax;
+    const zero = hasNeg ? 50 : 0; // % from the bottom where the value 0 is
+    const rowAt = (v) => `${zero + (v / span) * 100}%`; // grid rows and y labels
+
+    // one faded row past the scale, filling the marker zone
+    const step = ticks[0];
+    const extra =
+        step && size.height > 0 && size.top > 0 && (step / span) * size.height <= size.top
+            ? { value: niceMax + step, offset: ((niceMax + step) / span) * 100 }
+            : null;
+
+    // centred on zero only while the whole data is shown and it has both signs
+    const signed = !zoomed && numericX && xMin < 0 && xMax > 0;
 
     let xd;
-    if (numericX) {
-        xd = niceDomain(all.map(xValue), xSteps);
+    if (zoomed) {
+        // exactly the selected range: zero sits wherever it really is, if it is in view at all
+        const step = niceStep((viewHi - viewLo) / xSteps);
+        const first = Math.ceil(viewLo / step - 1e-9);
+        const ticks = numericX
+            ? Array.from({ length: Math.max(0, Math.floor(viewHi / step + 1e-9) - first + 1) }, (_, n) => +((first + n) * step).toFixed(10))
+            : categories.map((_, n) => n).filter((n) => n >= viewLo && n <= viewHi && n % Math.max(1, Math.round(step)) === 0);
+        xd = { lo: viewLo, hi: viewHi, ticks };
+    } else if (signed) {
+        const max = Math.max(Math.abs(xMin), Math.abs(xMax));
+        const step = niceStep(max / Math.max(1, Math.floor(xSteps / 2)));
+        const n = Math.ceil(max / step - 1e-9);
+        const ticks = Array.from({ length: 2 * n + 1 }, (_, t) => +((t - n) * step).toFixed(10));
+        xd = { lo: ticks[0], hi: ticks[ticks.length - 1], ticks };
+    } else if (numericX) {
+        xd = niceDomain(allX, xSteps);
     } else {
         const every = Math.max(1, Math.ceil(categories.length / xSteps));
         xd = {
             lo: -0.5,
             hi: categories.length - 0.5,
-            ticks: categories.map((_, i) => i).filter((i) => i % every === 0),
+            ticks: categories.map((_, n) => n).filter((n) => n % every === 0),
         };
     }
+    // the y axis line moves to x = 0 only when zero is inside the view
+    const xCross = numericX && xd.lo < 0 && xd.hi > 0;
+    const xZero = xCross ? -xd.lo / (xd.hi - xd.lo) : 0;
 
     // fractions of the plot, 0..1
     const fx = (v) => {
         const f = (v - xd.lo) / (xd.hi - xd.lo);
         return rtl ? 1 - f : f;
     };
-    const fy = (v) => (v - yd.lo) / (yd.hi - yd.lo);
-    // CSS positions and their pixel equivalents, both inset by DOT_PAD
-    const inset = (f) => `calc(${DOT_PAD}px + (100% - ${DOT_PAD * 2}px) * ${f})`;
-    const left = (v) => inset(fx(v));
-    const bottom = (v) => inset(fy(v));
-    const top = (v) => inset(1 - fy(v));
+    const fy = (v) => (zero + (v / span) * 100) / 100;
+    // CSS positions of dots (and what follows them), and their pixel equivalents
+    const left = (v) => `calc(${DOT_PAD}px + (100% - ${DOT_PAD * 2}px) * ${fx(v)})`;
+    const bottom = (v) => `clamp(${DOT_EDGE}px, ${fy(v) * 100}%, 100% - ${DOT_EDGE}px)`;
+    const top = (v) => `clamp(${DOT_EDGE}px, ${(1 - fy(v)) * 100}%, 100% - ${DOT_EDGE}px)`;
     const toPx = (p, width, height) => ({
         x: DOT_PAD + (width - DOT_PAD * 2) * fx(xValue(p)),
-        y: height - DOT_PAD - (height - DOT_PAD * 2) * fy(p.y),
+        y: height - Math.min(Math.max(height * fy(p.y), DOT_EDGE), height - DOT_EDGE),
     });
 
     const pick = (e) => {
@@ -2330,6 +2436,7 @@ const ScatterChart = ({
         let bestD = HIT_RADIUS;
         series.forEach((s, k) => {
             s.data.forEach((p, i) => {
+                if (!inView(p)) return;
                 const { x, y } = toPx(p, rect.width, rect.height);
                 const d = Math.hypot(px - x, py - y);
                 if (d <= bestD) {
@@ -2348,10 +2455,12 @@ const ScatterChart = ({
     }, []);
     usePinnedDismiss(rootRef, pinned, dismiss);
 
-    const isHovering = showMarker && Boolean(series[hovered?.k]?.data[hovered.i]);
+    const hit = series[hovered?.k]?.data[hovered.i];
+    const isHovering = showMarker && !sel && !panning && Boolean(hit) && inView(hit);
     if (isHovering) lastRef.current = hovered;
     const at = lastRef.current;
-    const point = at ? series[at.k]?.data[at.i] : undefined;
+    const last = at ? series[at.k]?.data[at.i] : undefined;
+    const point = last && inView(last) ? last : undefined;
 
     // fade the marker in only after it has been moved into place
     useEffect(() => {
@@ -2371,36 +2480,182 @@ const ScatterChart = ({
         return Math.min(MAX_BAR_LEVEL, Math.ceil(Math.hypot(x - spot.x, y - spot.y) / SPOT_STEP));
     };
 
+    /* ----- brush ----- */
+    const setWindow = (a, b) => setWin({ a: clamp01(a), b: clamp01(b) });
+    const moveWindow = (a, size) => {
+        const start = Math.min(Math.max(a, 0), 1 - size);
+        setWindow(start, start + size);
+    };
+    // position along an element, 0..1 from the inline start
+    const along = (el, clientX) => {
+        const rect = el.getBoundingClientRect();
+        const f = clamp01((clientX - rect.left) / (rect.width || 1));
+        return rtl ? 1 - f : f;
+    };
+
+    const onBrushDown = (e) => {
+        if (!brush) return;
+        const part = e.target.dataset?.part;
+        const f = along(brushRef.current, e.clientX);
+        const size = win.b - win.a;
+        if (part === 'start' || part === 'end') dragRef.current = { part };
+        else {
+            // a click on the track centres the window there first
+            const a = part === 'window' ? win.a : Math.min(Math.max(f - size / 2, 0), 1 - size);
+            if (part !== 'window') moveWindow(a, size);
+            dragRef.current = { part: 'window', from: f, a, size };
+        }
+        e.currentTarget.setPointerCapture(e.pointerId);
+        setDragging(true);
+        e.preventDefault();
+    };
+    const onBrushMove = (e) => {
+        const d = dragRef.current;
+        if (!d) return;
+        const f = along(brushRef.current, e.clientX);
+        if (d.part === 'start') setWindow(Math.min(f, win.b - MIN_WINDOW), win.b);
+        else if (d.part === 'end') setWindow(win.a, Math.max(f, win.a + MIN_WINDOW));
+        else moveWindow(d.a + f - d.from, d.size);
+    };
+    const onBrushUp = () => {
+        dragRef.current = null;
+        setDragging(false);
+    };
+    const onBrushKey = (e) => {
+        const part = e.target.dataset?.part;
+        const dir = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+        if (!part || !dir) return;
+        e.preventDefault();
+        const d = (rtl ? -dir : dir) * 0.02;
+        if (part === 'start') setWindow(Math.min(win.a + d, win.b - MIN_WINDOW), win.b);
+        else if (part === 'end') setWindow(win.a, Math.max(win.b + d, win.a + MIN_WINDOW));
+        else moveWindow(win.a + d, win.b - win.a);
+    };
+
+    /* ----- on the chart: drag a zone to zoom, shift / middle button / two fingers to pan ----- */
+    const touchMid = () => {
+        const xs = [...touchesRef.current.values()];
+        return xs.reduce((a, b) => a + b, 0) / Math.max(xs.length, 1);
+    };
+    const onCanvasDown = (e) => {
+        const touch = e.pointerType === 'touch';
+        if (touch) touchesRef.current.set(e.pointerId, e.clientX);
+        const two = touch && touchesRef.current.size >= 2;
+        if (zoomed && (two || (!touch && (e.shiftKey || e.button === 1)))) {
+            if (!touch) e.currentTarget.setPointerCapture(e.pointerId);
+            gestureRef.current = { pan: true, x0: two ? touchMid() : e.clientX, a: win.a, size: win.b - win.a };
+            setSel(null);
+            setHovered(null);
+            setPanning(true);
+            e.preventDefault();
+            return;
+        }
+        pick(e);
+        if (brush && e.button <= 0) gestureRef.current = { x0: e.clientX, moved: false };
+    };
+    const onCanvasMove = (e) => {
+        if (touchesRef.current.has(e.pointerId)) touchesRef.current.set(e.pointerId, e.clientX);
+        const g = gestureRef.current;
+        if (g?.pan) {
+            const x = e.pointerType === 'touch' ? touchMid() : e.clientX;
+            const moved = ((x - g.x0) / (size.width || 1)) * g.size;
+            moveWindow(g.a + (rtl ? moved : -moved), g.size);
+            return;
+        }
+        pick(e);
+        if (!g) return;
+        if (!g.moved) {
+            if (Math.abs(e.clientX - g.x0) < 4) return; // a click is not a selection
+            g.moved = true;
+            e.currentTarget.setPointerCapture(e.pointerId);
+        }
+        const rect = dataRef.current.getBoundingClientRect();
+        const px = (x) => Math.min(Math.max(x - rect.left, 0), rect.width);
+        setSel({ a: px(g.x0), b: px(e.clientX) });
+    };
+    const onCanvasUp = (e, commit) => {
+        touchesRef.current.delete(e.pointerId);
+        const g = gestureRef.current;
+        gestureRef.current = null;
+        setPanning(false);
+        setSel(null);
+        if (!commit || !g?.moved || !sel) return;
+        // px in the plot -> x value -> share of the full range
+        const share = (px) => {
+            const f = clamp01((px - DOT_PAD) / (size.width - DOT_PAD * 2 || 1));
+            return clamp01((xd.lo + (rtl ? 1 - f : f) * (xd.hi - xd.lo) - xMin) / xRange);
+        };
+        const [a, b] = [share(sel.a), share(sel.b)].sort((m, n) => m - n);
+        if (b - a >= MIN_WINDOW) setWindow(a, b);
+    };
+
+    // sideways scroll (trackpad / shift + wheel) moves the zoomed window
+    liveRef.current = { zoomed, win, rtl, width: size.width };
+    useEffect(() => {
+        const onWheel = (e) => {
+            const v = liveRef.current;
+            if (!v.zoomed) return;
+            let d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.shiftKey ? e.deltaY : 0;
+            if (!d) return; // plain vertical scroll still scrolls the page
+            if (e.deltaMode === 1) d *= 16;
+            e.preventDefault();
+            const span = v.win.b - v.win.a;
+            const start = Math.min(Math.max(v.win.a + ((v.rtl ? -d : d) / (v.width || 1)) * span, 0), 1 - span);
+            v.win = { a: start, b: start + span };
+            setWin(v.win);
+        };
+        const els = [canvasRef.current, brushRef.current].filter(Boolean);
+        els.forEach((el) => el.addEventListener('wheel', onWheel, { passive: false }));
+        return () => els.forEach((el) => el.removeEventListener('wheel', onWheel));
+    }, []);
+
+    // the whole data as small dots
+    const yMin = all.reduce((m, p) => Math.min(m, p.y), 0);
+    const yMax = all.reduce((m, p) => Math.max(m, p.y), 0);
+    const previewY = (v) => 94 - ((v - yMin) / (yMax - yMin || 1)) * 88;
+
     const xText = (v) => formatX(numericX ? v : categories[v]);
     const guide = isHovering && active;
 
     return (
         <div
             ref={rootRef}
-            className={`chart chart--scatter ${showXAxis ? 'chart--xaxis' : ''} ${showYAxis ? 'chart--yaxis' : ''} ${showAxisLine ? '' : 'chart--no-axisline'} ${showMarker ? '' : 'chart--no-marker chart--static'} ${className}`.replace(/\s+/g, ' ').trim()}
+            style={{ '--chart-x-zero': `calc(${DOT_PAD}px + (100% - ${DOT_PAD * 2}px) * ${xZero})` }}
+            className={`chart chart--scatter ${showXAxis ? 'chart--xaxis' : ''} ${showYAxis ? 'chart--yaxis' : ''} ${hasNeg ? 'chart--negative' : ''} ${xCross ? 'chart--xneg' : ''} ${showAxisLine ? '' : 'chart--no-axisline'} ${showMarker ? '' : 'chart--no-marker'} ${showMarker || brush ? '' : 'chart--static'} ${className}`.replace(/\s+/g, ' ').trim()}
         >
             <div className="chart__plot">
                 <div
-                    className="chart__canvas"
-                    onPointerMove={pick}
-                    onPointerDown={pick}
+                    ref={canvasRef}
+                    className={`chart__canvas ${panning ? 'chart__canvas--pan' : ''}`.trim()}
+                    onPointerMove={onCanvasMove}
+                    onPointerDown={onCanvasDown}
+                    onPointerUp={(e) => onCanvasUp(e, true)}
+                    onDoubleClick={brush ? () => setWin({ a: 0, b: 1 }) : undefined}
                     onPointerLeave={(e) => {
                         if (e.pointerType !== 'touch') setHovered(null);
                     }}
-                    onPointerCancel={dismiss}
+                    onPointerCancel={(e) => {
+                        onCanvasUp(e, false);
+                        dismiss();
+                    }}
                 >
                     <div ref={dataRef} className="chart__data">
                         <div className="chart__grid" aria-hidden="true">
-                            {showYGrid &&
-                                yd.ticks
-                                    .filter((t) => !(showXAxis && showAxisLine && t === yd.lo))
-                                    .map((t) => <i key={t} style={{ bottom: bottom(t) }} />)}
+                            {hasNeg && showAxisLine && <i className="chart__zero" style={{ bottom: `${zero}%` }} />}
+                            {showYGrid && ticks.map((t) => <i key={t} style={{ bottom: rowAt(t) }} />)}
+                            {showYGrid && hasNeg && ticks.map((t) => <i key={`-${t}`} style={{ bottom: rowAt(-t) }} />)}
+                            {showYGrid && extra && (
+                                <i className="chart__grid-extra" style={{ bottom: `${zero + extra.offset}%`, opacity: isHovering ? 0.25 : 0.5 }} />
+                            )}
+                            {showYGrid && hasNeg && extra && (
+                                <i className="chart__grid-extra" style={{ bottom: `${zero - extra.offset}%`, opacity: isHovering ? 0.25 : 0.5 }} />
+                            )}
                         </div>
 
                         {showXGrid && (
                             <div className="chart__gridx chart__gridx--glide" aria-hidden="true">
                                 {xd.ticks
-                                    .filter((t) => !(showYAxis && showAxisLine && t === xd.lo))
+                                    .filter((t) => !(showAxisLine && (xCross ? t === 0 : showYAxis && t === xd.lo)))
                                     .map((t) => <i key={t} style={{ left: left(t) }} />)}
                             </div>
                         )}
@@ -2428,6 +2683,7 @@ const ScatterChart = ({
 
                         {series.map((s, k) =>
                             s.data.map((p, i) => {
+                                if (!inView(p)) return null;
                                 const on = isHovering && hovered.k === k && hovered.i === i;
                                 const level = levelOf(p);
                                 return (
@@ -2438,6 +2694,10 @@ const ScatterChart = ({
                                     />
                                 );
                             })
+                        )}
+
+                        {sel && (
+                            <i className="chart__selection" style={{ left: Math.min(sel.a, sel.b), width: Math.abs(sel.b - sel.a) }} aria-hidden="true" />
                         )}
 
                         {showMarker && point && (
@@ -2457,9 +2717,19 @@ const ScatterChart = ({
                 </div>
 
                 <div className="chart__yaxis" aria-hidden="true">
-                    {yd.ticks.map((t) => (
-                        <small key={t} style={{ bottom: bottom(t) }}>{formatYAxis(t)}</small>
-                    ))}
+                    <small style={{ bottom: `${zero}%` }}>{formatYAxis(0)}</small>
+                    {ticks.map((t) => <small key={t} style={{ bottom: rowAt(t) }}>{formatYAxis(t)}</small>)}
+                    {hasNeg && ticks.map((t) => <small key={`-${t}`} style={{ bottom: rowAt(-t) }}>{formatYAxis(-t)}</small>)}
+                    {extra && (
+                        <small className="chart__yaxis-extra" style={{ bottom: `${zero + extra.offset}%`, opacity: isHovering ? 0.25 : 0.5 }}>
+                            {formatYAxis(extra.value)}
+                        </small>
+                    )}
+                    {hasNeg && extra && (
+                        <small className="chart__yaxis-extra" style={{ bottom: `${zero - extra.offset}%`, opacity: isHovering ? 0.25 : 0.5 }}>
+                            {formatYAxis(-extra.value)}
+                        </small>
+                    )}
                 </div>
             </div>
 
@@ -2467,6 +2737,47 @@ const ScatterChart = ({
                 {xd.ticks.map((t) => (
                     <small key={t} style={{ left: left(t) }}>{xText(t)}</small>
                 ))}
+            </div>
+
+            <div
+                ref={brushRef}
+                className={`chart__brush ${brush ? '' : 'chart__brush--hidden'} ${dragging ? 'chart__brush--drag' : ''}`.replace(/\s+/g, ' ').trim()}
+                onPointerDown={onBrushDown}
+                onPointerMove={onBrushMove}
+                onPointerUp={onBrushUp}
+                onPointerCancel={onBrushUp}
+                onKeyDown={onBrushKey}
+            >
+                <svg className="chart__brush-preview" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" style={rtl ? { transform: 'scaleX(-1)' } : undefined}>
+                    {brush && series.map((s, k) => (
+                        <g key={k} className={colors[k].className || undefined} style={colors[k].style}>
+                            {/* zero-length strokes stay round although the svg is stretched */}
+                            <path
+                                className="chart__brush-line"
+                                style={{ strokeWidth: 3 }}
+                                vectorEffect="non-scaling-stroke"
+                                d={s.data.map((p) => `M ${((xValue(p) - xMin) / xRange) * 100} ${previewY(p.y)} h 0.001`).join(' ')}
+                            />
+                        </g>
+                    ))}
+                </svg>
+                <i className="chart__brush-shade" style={{ insetInlineStart: 0, width: `${win.a * 100}%` }} />
+                <i className="chart__brush-shade" style={{ insetInlineEnd: 0, width: `${(1 - win.b) * 100}%` }} />
+                <div className="chart__brush-window" data-part="window" style={{ insetInlineStart: `${win.a * 100}%`, insetInlineEnd: `${(1 - win.b) * 100}%` }}>
+                    {['start', 'end'].map((part) => (
+                        <span
+                            key={part}
+                            className={`chart__brush-handle chart__brush-handle--${part}`}
+                            data-part={part}
+                            role="slider"
+                            tabIndex={brush ? 0 : -1}
+                            aria-label={`Range ${part}`}
+                            aria-valuemin={xMin}
+                            aria-valuemax={xMax}
+                            aria-valuenow={part === 'start' ? viewLo : viewHi}
+                        />
+                    ))}
+                </div>
             </div>
         </div>
     );
