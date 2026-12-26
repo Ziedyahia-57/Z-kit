@@ -216,7 +216,7 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
         bottom: -1px; // sits on the plot's 1px border
         inset-inline: 0;
         height: 1px;
-        background-color: var(--chart-grid-axis);
+        background-color: var(--chart-grid);
         opacity: 0;
         pointer-events: none;
         transition: opacity 0.3s ease;
@@ -253,7 +253,7 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
             left: 0;
             right: 0;
             height: 1px;
-            background-color: var(--chart-grid-axis);
+            background-color: var(--chart-grid);
             -webkit-mask-image: repeating-linear-gradient(to right,
                     #000 0 var(--dash),
                     transparent var(--dash) calc(var(--dash) + var(--gap)));
@@ -309,6 +309,7 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
     &__grid &__zero {
         -webkit-mask-image: none;
         mask-image: none;
+        background-color: var(--chart-grid-axis);
     }
 
     // vertical guide from the hovered point down to the x axis. Sits behind bars and curves.
