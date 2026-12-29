@@ -8,7 +8,7 @@ import { Kbd, KbdGroup } from "../kbd/Kbd";
 // this and closes itself immediately.
 const tooltipBus = new EventTarget();
 
-const OPEN_DELAY = 300;  // debounce before showing on hover, avoids flicker on fast mouse travel
+const OPEN_DELAY = 700;  // debounce before showing on hover, avoids flicker on fast mouse travel
 const CLOSE_DELAY = 100; // small grace period on mouse-leave (lets you move mouse into the tooltip itself, if hoverable)
 
 // Closest the arrow's center may get to a corner: 8px box radius + half the rotated arrow's diagonal
