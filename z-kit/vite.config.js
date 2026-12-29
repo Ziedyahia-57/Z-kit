@@ -1,17 +1,22 @@
-
 /// <reference types="vitest/config" />
-import { defineConfig } from "vite";
+import { defineConfig, esmExternalRequirePlugin } from "vite";
 import react from "@vitejs/plugin-react";
 
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { storybookTest } from "@storybook/addon-vitest/vitest-plugin";
 import { playwright } from "@vitest/browser-playwright";
 
 const dirname = import.meta.dirname;
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    // React is provided by the consuming application.
+    // This also turns require("react") calls into imports.
+    esmExternalRequirePlugin({
+      external: ["react", "react-dom", "react-dom/client", "react/jsx-runtime"],
+    }),
+  ],
 
   server: {
     allowedHosts: [
@@ -28,10 +33,13 @@ export default defineConfig({
       fileName: "index",
       cssFileName: "styles",
     },
-
     rollupOptions: {
-      // React is provided by the consuming application
-      external: ["react", "react-dom", "react/jsx-runtime"],
+      external: [
+        "react",
+        "react-dom",
+        "react-dom/client",
+        "react/jsx-runtime",
+      ],
     },
   },
 
@@ -51,9 +59,7 @@ export default defineConfig({
             enabled: true,
             headless: true,
             provider: playwright({}),
-            instances: [
-              { browser: "chromium" }
-            ],
+            instances: [{ browser: "chromium" }],
           },
         },
       },
