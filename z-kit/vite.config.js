@@ -9,14 +9,7 @@ import { playwright } from "@vitest/browser-playwright";
 const dirname = import.meta.dirname;
 
 export default defineConfig({
-  plugins: [
-    react(),
-    // React is provided by the consuming application.
-    // This also turns require("react") calls into imports.
-    esmExternalRequirePlugin({
-      external: ["react", "react-dom", "react-dom/client", "react/jsx-runtime"],
-    }),
-  ],
+  plugins: [react()],
 
   server: {
     allowedHosts: [
@@ -33,12 +26,14 @@ export default defineConfig({
       fileName: "index",
       cssFileName: "styles",
     },
-    rollupOptions: {
-      external: [
-        "react",
-        "react-dom",
-        "react-dom/client",
-        "react/jsx-runtime",
+    rolldownOptions: {
+      plugins: [
+        // React is provided by the consuming application. This externalizes it and
+        // turns require("react") calls into imports. Don't also list these in `external`.
+        // .storybook/main.js removes this, because Storybook must bundle React.
+        esmExternalRequirePlugin({
+          external: ["react", "react-dom", "react-dom/client", "react/jsx-runtime"],
+        }),
       ],
     },
   },
