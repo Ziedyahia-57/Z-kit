@@ -421,6 +421,7 @@ function Shell({
     side,
     search,
     searchPlaceholder,
+    tooltips,
     expandOnHover,
     t,
     sidebar,
@@ -440,6 +441,7 @@ function Shell({
             search={search}
             searchPlaceholder={searchPlaceholder}
             expandOnHover={expandOnHover}
+            tooltips={tooltips}
             footer={footer}
         >
             {sidebar}
@@ -888,6 +890,12 @@ const meta = {
             table: { category: 'Sidebar' },
         },
 
+        tooltips: {
+            control: 'boolean',
+            description: 'Show item labels in tooltips',
+            table: { category: 'Sidebar' },
+        },
+
         expandOnHover: {
             control: 'boolean',
             table: { category: 'Sidebar' },
@@ -919,6 +927,7 @@ const meta = {
         side: 'start',
         defaultState: 'open',
         expandOnHover: false,
+        tooltips: true,
         search: true,
         searchPlaceholder: 'Search...',
         withFolders: false,

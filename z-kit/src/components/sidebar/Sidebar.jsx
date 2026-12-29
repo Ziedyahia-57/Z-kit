@@ -5,6 +5,7 @@ import {
     useCallback,
     useContext,
     useEffect,
+    useLayoutEffect,
     useMemo,
     useRef,
     useState,
@@ -14,6 +15,7 @@ import { ChevronDown, Menu, Search as SearchGlyph } from 'lucide-react';
 
 import { Search } from '../search/Search';
 import { Separator } from '../separator/Separator';
+import { Tooltip } from '../tooltip/Tooltip';
 import './Sidebar.scss';
 
 /* -------------------------------------------------------------------------- */
@@ -44,6 +46,8 @@ const SearchContext = createContext('');
 const MatchedContext = createContext(false);
 /** Folder chevron, set once on <Sidebar chevronIcon={…}>. */
 const ChevronContext = createContext(ICONS.chevron);
+/** `tooltips` from <Sidebar>, and the physical side tooltips open on. */
+const TooltipContext = createContext({ tooltips: undefined, direction: 'right' });
 
 const cx = (...c) => c.filter(Boolean).join(' ');
 
@@ -259,6 +263,7 @@ export function SidebarItem({
     label,
     href,
     active = false,
+    tooltip,
     badge,
     disabled = false,
     onClick,
@@ -274,6 +279,7 @@ export function SidebarItem({
     const { expanded } = useContext(ExpandedContext);
     const depth = useContext(DepthContext);
     const chevronIcon = useContext(ChevronContext);
+    const { tooltips, direction: tooltipDirection } = useContext(TooltipContext);
     const sb = useSidebar();
     const hasSub = Children.count(children) > 0;
     const [open, setOpen] = useState(defaultOpen);
@@ -292,6 +298,12 @@ export function SidebarItem({
     if (!visible) return null;
 
     const Comp = as ?? (href ? 'a' : 'button');
+
+    // wraps only the row, so the <li> stays a direct child of its list
+    // tooltips={false} turns all off, true falls back to the label, unset uses only `tooltip`
+    const tip = tooltips === false ? null : tooltip ?? (tooltips ? label : null);
+    const withTooltip = (row) =>
+        tip ? <Tooltip title={tip} direction={tooltipDirection}>{row}</Tooltip> : row;
 
     const handleClick = (e) => {
         onClick?.(e);
@@ -314,6 +326,7 @@ export function SidebarItem({
     return (
         <li className="sb__li">
             {depth > 0 && <span className="sb__trace" aria-hidden="true" />}
+            {withTooltip(
             <Comp
                 className={cx('sb__item', depth > 0 && 'sb__item--sub', className)}
                 href={href}
@@ -354,6 +367,7 @@ export function SidebarItem({
                     </span>
                 )}
             </Comp>
+            )}
 
             {hasSub && (
                 <div className="sb__sub" data-open={isOpen && expanded}>
@@ -412,6 +426,7 @@ function SidebarBody({
     searchIcon = ICONS.search,
     chevronIcon = ICONS.chevron,
     expandOnHover = false,
+    tooltips, // true | false | undefined
     openWidth = 224, // minimum + initial width of the open sidebar
     resizable = true,
     storageKey = 'sb-width', // localStorage key for the remembered width; null/false disables it
@@ -482,6 +497,12 @@ function SidebarBody({
 
     /** true when the panel hangs off the physical left edge (start in LTR, end in RTL). */
     const anchoredLeft = () => (side === 'start') !== isRtl();
+
+    // a left-edge sidebar opens tooltips to the right, a right-edge one to the left
+    const [rtl, setRtl] = useState(false);
+    const syncDirection = () => setRtl(isRtl());
+    useLayoutEffect(syncDirection);
+    const tooltipDirection = (side === 'start') !== rtl ? 'right' : 'left';
 
     /* hover handling ---------------------------------------------------------- */
     const onEnter = () => {
@@ -576,6 +597,7 @@ function SidebarBody({
     };
 
     return (
+        <TooltipContext.Provider value={{ tooltips, direction: tooltipDirection }}>
         <ExpandedContext.Provider value={{ expanded }}>
             <aside
                 ref={asideRef}
@@ -595,7 +617,11 @@ function SidebarBody({
                     '--sb-partial-w': `${partialWidth}px`,
                     '--sb-dur': `${ANIMATION_MS}ms`,
                 }}
-                onMouseEnter={onEnter}
+                onMouseEnter={() => {
+                    syncDirection();
+                    onEnter();
+                }}
+                onFocusCapture={syncDirection}
                 onMouseLeave={onLeave}
             >
                 {isMobile && state === 'open' && (
@@ -690,6 +716,7 @@ function SidebarBody({
                 </div>
             </aside>
         </ExpandedContext.Provider>
+        </TooltipContext.Provider>
     );
 }
 

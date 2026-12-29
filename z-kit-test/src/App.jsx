@@ -10,7 +10,7 @@ import {
     SidebarItem,
     SidebarMenu,
     SidebarProvider,
-    SidebarTrigger, Tooltip
+    SidebarTrigger,
 } from 'z-kit';
 import 'z-kit/styles.css';
 import Page from './Pages';
@@ -22,34 +22,34 @@ const points = (values) => values.map((y, i) => ({ x: MONTHS[i], y }));
 
 const STATS = [
     {
-        title: 'Revenue', value: '$761K', unit: 'USD', color: 'red', Icon: DollarSign,
+        title: 'Revenue', value: '$761K', unit: 'USD', color: 'blue', Icon: DollarSign,
         data: [42, 45, 51, 49, 58, 61, 59, 66, 71, 74, 88, 97]
     },
     {
-        title: 'Orders', value: '10,700', unit: 'orders', color: 'red', Icon: ShoppingBag,
+        title: 'Orders', value: '10,700', unit: 'orders', color: 'blue', Icon: ShoppingBag,
         data: [610, 640, 720, 700, 810, 860, 830, 910, 980, 1020, 1240, 1380]
     },
     {
-        title: 'Customers', value: '4,300', unit: 'new', color: 'red', Icon: Users,
+        title: 'Customers', value: '4,300', unit: 'new', color: 'blue', Icon: Users,
         data: [210, 230, 280, 260, 310, 340, 320, 370, 390, 420, 560, 610]
     },
     {
-        title: 'Conversion', value: '3.8', unit: 'percent', color: 'red', Icon: Percent,
+        title: 'Conversion', value: '3.8', unit: 'percent', color: 'blue', Icon: Percent,
         data: [2.9, 3.0, 3.3, 3.1, 3.4, 3.5, 3.3, 3.6, 3.5, 3.7, 3.9, 3.8]
     },
 ];
 
 const REVENUE = [{
     name: 'Revenue',
-    color: 'red',
+    color: 'blue',
     data: points([42, 45, 51, 49, 58, 61, 59, 66, 71, 74, 88, 97, 51, 62, 59, 57, 84, 62, 95].map((v) => v * 1000)),
 }];
 
 const SOURCES = [
-    { name: 'Search', color: 'var(--red-500)', value: 18400 },
-    { name: 'Social', color: 'var(--red-400)', value: 9700 },
-    { name: 'Email', color: 'var(--red-300)', value: 6100 },
-    { name: 'Direct', color: 'var(--red-200)', value: 4800 },
+    { name: 'Search', color: 'var(--blue-500)', value: 18400 },
+    { name: 'Social', color: 'var(--blue-400)', value: 9700 },
+    { name: 'Email', color: 'var(--blue-300)', value: 6100 },
+    { name: 'Direct', color: 'var(--blue-200)', value: 4800 },
 ];
 const VISITS = SOURCES.reduce((total, s) => total + s.value, 0);
 const TRAFFIC = SOURCES.map(({ name, color, value }) => (
@@ -89,16 +89,15 @@ export default function App() {
     }, [dark]);
 
     const item = (label, Icon) => (
-        <Tooltip title={label} direction="right">
-            <SidebarItem
-                key={label}
-                label={label}
-                icon={Icon && <Icon />}
-                active={page === label}
-                color={page === label ? 'var(--primary)' : undefined}
-                onClick={() => setPage(label)}
-            />
-        </Tooltip>
+        <SidebarItem
+            key={label}
+            tooltip={label}
+            label={label}
+            icon={Icon && <Icon />}
+            active={page === label}
+            color={page === label ? 'var(--primary)' : undefined}
+            onClick={() => setPage(label)}
+        />
     );
 
     return (
@@ -119,18 +118,16 @@ export default function App() {
                         </SidebarGroup>
                         <SidebarGroup title="Workspace">
                             {FOLDERS.map((folder, i) => (
-                                <Tooltip title={folder.label} direction="right">
-
-                                    <SidebarItem
-                                        key={folder.label}
-                                        label={folder.label}
-                                        icon={<Folder />}
-                                        openIcon={<FolderOpen />}
-                                        defaultOpen={i === 0}
-                                    >
-                                        {folder.items.map((label) => item(label))}
-                                    </SidebarItem>
-                                </Tooltip>
+                                <SidebarItem
+                                    key={folder.label}
+                                    tooltip={folder.label}
+                                    label={folder.label}
+                                    icon={<Folder />}
+                                    openIcon={<FolderOpen />}
+                                    defaultOpen={i === 0}
+                                >
+                                    {folder.items.map((label) => item(label))}
+                                </SidebarItem>
                             ))}
                         </SidebarGroup>
                     </SidebarMenu>

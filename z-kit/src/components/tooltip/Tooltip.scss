@@ -45,7 +45,7 @@
 
         .tooltip-header,
         .tooltip-content {
-            text-align: left;
+            text-align: start;
         }
     }
 
@@ -199,5 +199,18 @@
             font-size: 0.875rem;
             color: var(--gray-400);
         }
+    }
+}
+
+// controlled mode (charts): never steals the pointer, glides between points
+.tooltip-wrapper.follow {
+    pointer-events: none;
+
+    &.visible {
+        pointer-events: none;
+    }
+
+    &.glide {
+        transition: opacity 0.15s ease, transform 0.15s ease, visibility 0.15s, top 0.12s ease-out, left 0.12s ease-out;
     }
 }

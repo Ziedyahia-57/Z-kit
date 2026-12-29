@@ -30,11 +30,17 @@ export const Tooltip = ({
     shortcutPosition = "title",
     direction = 'top',
     disabled = false,
+    open,        // pass true/false to control it yourself (no hover, focus or click handling)
+    anchorRef,   // controlled mode: the element to point at
+    boundaryRef, // optional box (e.g. a chart) used to choose the side
 }) => {
+    const controlled = open !== undefined;
     const id = useId();
     const [isVisible, setIsVisible] = useState(false);
     const [computedDirection, setComputedDirection] = useState(direction);
     const [pos, setPos] = useState({ top: 0, left: 0 });
+    const [glide, setGlide] = useState(false);
+    const [, setTick] = useState(0);
     const wrapperRef = useRef(null);
     const tooltipRef = useRef(null);
     const openTimer = useRef(null);
@@ -74,7 +80,30 @@ export const Tooltip = ({
 
     // Global listeners: escape key, clicks outside, scroll, resize, window blur,
     // and "another tooltip just opened" — all of these should dismiss this tooltip.
+    // controlled: follow the anchor when the page scrolls or resizes
     useEffect(() => {
+        if (!controlled || !open) return undefined;
+        const update = () => setTick((t) => t + 1);
+        window.addEventListener('scroll', update, true);
+        window.addEventListener('resize', update);
+        return () => {
+            window.removeEventListener('scroll', update, true);
+            window.removeEventListener('resize', update);
+        };
+    }, [controlled, open]);
+
+    // animate movement only after it has appeared, so it never slides in from an old spot
+    useEffect(() => {
+        if (!controlled || !open) {
+            setGlide(false);
+            return undefined;
+        }
+        const frame = requestAnimationFrame(() => setGlide(true));
+        return () => cancelAnimationFrame(frame);
+    }, [controlled, open]);
+
+    useEffect(() => {
+        if (controlled) return undefined;
         const onOtherTooltipOpen = (e) => {
             if (e.detail.id !== id) close(true);
         };
@@ -109,7 +138,7 @@ export const Tooltip = ({
             document.removeEventListener('touchstart', onAnyClick, true);
             window.removeEventListener('blur', onWindowBlur);
         };
-    }, [id, close]);
+    }, [id, close, controlled]);
 
     // Make sure timers don't fire after unmount
     useEffect(() => () => clearTimers(), []);
@@ -163,10 +192,13 @@ export const Tooltip = ({
 
     // Position the fixed tooltip against the trigger's viewport rectangle
     useLayoutEffect(() => {
-        if (!isVisible) return;
-        const trigger = wrapperRef.current?.getBoundingClientRect();
+        if (!controlled && !isVisible) return;
+        const trigger = (controlled ? anchorRef?.current : wrapperRef.current)?.getBoundingClientRect();
         const el = tooltipRef.current;
         if (!trigger || !el) return;
+
+        // the portal sits in <body>, so copy the trigger's text direction
+        el.dir = getComputedStyle(controlled ? anchorRef.current : wrapperRef.current).direction;
 
         const gap = 10;
         const margin = 8;
@@ -178,6 +210,13 @@ export const Tooltip = ({
 
         // Flip to the opposite side if there's no room in the requested direction
         let dir = direction;
+        const bounds = boundaryRef?.current?.getBoundingClientRect();
+        if (bounds) {
+            // above the point if it fits inside the box, otherwise toward the box's middle
+            const x = trigger.left + trigger.width / 2;
+            const fitsAbove = trigger.top - h - gap >= bounds.top && x - w / 2 >= bounds.left && x + w / 2 <= bounds.right;
+            dir = fitsAbove ? 'top' : x < bounds.left + bounds.width / 2 ? 'right' : 'left';
+        }
         if (dir === 'top' && trigger.top - h - gap < margin) dir = 'bottom';
         else if (dir === 'bottom' && trigger.bottom + h + gap > vh - margin) dir = 'top';
         else if (dir === 'left' && trigger.left - w - gap < margin) dir = 'right';
@@ -202,13 +241,13 @@ export const Tooltip = ({
         el.style.setProperty('--arrow-pos', `${clampArrow(arrow, vertical ? w : h)}px`);
 
         setComputedDirection(dir);
-        setPos({ top, left });
-    }, [isVisible, direction, title, text]);
+        setPos((prev) => (prev.top === top && prev.left === left ? prev : { top, left }));
+    }); // every render, so it keeps up with a moving anchor
 
     const tooltip = (
         <div
             ref={tooltipRef}
-            className={`tooltip-wrapper ${computedDirection} ${isVisible ? 'visible' : ''}`}
+            className={`tooltip-wrapper ${computedDirection} ${(controlled ? open : isVisible) ? 'visible' : ''} ${controlled ? 'follow' : ''} ${glide ? 'glide' : ''}`}
             style={pos}
             role="tooltip"
         >
@@ -227,6 +266,10 @@ export const Tooltip = ({
             }
         </div>
     );
+
+    if (controlled) {
+        return typeof document !== 'undefined' ? createPortal(tooltip, document.body) : null;
+    }
 
     return (
         <div

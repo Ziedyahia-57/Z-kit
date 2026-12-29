@@ -681,3 +681,8 @@ body[data-dark="true"] .sb {
         animation-duration: 0.01ms !important;
     }
 }
+
+/* the tooltip wrapper is inline-block by default; rows need the full width */
+.sb__li > .tooltip {
+    display: block;
+}
