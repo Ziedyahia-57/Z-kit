@@ -80,6 +80,14 @@ $width: 100%;
         }
     }
 
+    .input-required {
+        color: var(--red-600);
+
+        body[data-dark="true"] & {
+            color: var(--red-400);
+        }
+    }
+
     // ---- Input styling ----
     &:has(.text-input:not(:placeholder-shown):not(:disabled)),
     &:has(.password-input:not(:placeholder-shown):not(:disabled)),

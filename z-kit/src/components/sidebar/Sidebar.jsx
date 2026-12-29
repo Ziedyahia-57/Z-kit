@@ -324,7 +324,6 @@ export function SidebarItem({
                 aria-current={active ? 'page' : undefined}
                 aria-expanded={hasSub ? isOpen && expanded : undefined}
                 aria-label={!expanded && typeof label === 'string' ? label : undefined}
-                title={!expanded && typeof label === 'string' ? label : undefined}
                 {...rest}
                 onClick={handleClick}
             >

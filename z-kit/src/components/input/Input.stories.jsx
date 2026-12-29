@@ -41,6 +41,7 @@ const withRTLControl = (Story, context) => {
 const meta = {
     title: "Z-kit/Input",
     component: Input,
+    render: ({ darkmode, rtl, ...args }) => <Input {...args} />,
     tags: ["autodocs"],
     decorators: [withDarkModeControl, withRTLControl],
     parameters: {
@@ -50,7 +51,15 @@ const meta = {
             },
         }
     },
+    args: {
+        required: false,
+    },
     argTypes: {
+        required: {
+            control: { type: "boolean" },
+            name: "Required",
+            description: "Marks the field as required and adds * to the label",
+        },
         darkmode: {
             control: { type: "boolean" },
             name: "Dark Mode",
@@ -108,6 +117,7 @@ export const input = {
         label: "label",
         disabled: false,
         placeholder: "Placeholder",
+        defaultValue: "Default Value",
         error: false,
         errorText: "invalid input",
         showIcon: true,
@@ -124,7 +134,7 @@ export const passwordInput = {
         showIcon: true,
         fadeIconOnFocus: true
     },
-    render: (args) => {
+    render: ({ darkmode, rtl, ...args }) => {
         return (<PasswordInput {...args} />)
     }
 }
@@ -138,7 +148,7 @@ export const emailInput = {
         showIcon: true,
         fadeIconOnFocus: true
     },
-    render: (args) => {
+    render: ({ darkmode, rtl, ...args }) => {
         return (<EmailInput {...args} />)
     }
 }
@@ -152,7 +162,7 @@ export const phoneInput = {
         showIcon: true,
         fadeIconOnFocus: true
     },
-    render: (args) => {
+    render: ({ darkmode, rtl, ...args }) => {
         return (<PhoneInput {...args} />)
     }
 }
@@ -166,7 +176,7 @@ export const paymentInput = {
         showIcon: true,
         fadeIconOnFocus: true
     },
-    render: (args) => {
+    render: ({ darkmode, rtl, ...args }) => {
         return (<PaymentInput {...args} />)
     }
 }
@@ -178,7 +188,7 @@ export const colorInput = {
         withSelect: false,
         disabled: false,
     },
-    render: (args) => {
+    render: ({ darkmode, rtl, ...args }) => {
         return <ColorInput {...args} />;
     },
 };
@@ -211,7 +221,7 @@ export const passwordInputRTL = {
         fadeIconOnFocus: true,
         rtl: true,
     },
-    render: (args) => {
+    render: ({ darkmode, rtl, ...args }) => {
         return <PasswordInput {...args} />;
     },
 };
@@ -227,7 +237,7 @@ export const emailInputRTL = {
         fadeIconOnFocus: true,
         rtl: true,
     },
-    render: (args) => {
+    render: ({ darkmode, rtl, ...args }) => {
         return <EmailInput {...args} />;
     },
 };
@@ -243,7 +253,7 @@ export const phoneInputRTL = {
         fadeIconOnFocus: true,
         rtl: true,
     },
-    render: (args) => {
+    render: ({ darkmode, rtl, ...args }) => {
         return <PhoneInput {...args} />;
     },
 };
@@ -259,7 +269,7 @@ export const paymentInputRTL = {
         fadeIconOnFocus: true,
         rtl: true,
     },
-    render: (args) => {
+    render: ({ darkmode, rtl, ...args }) => {
         return <PaymentInput {...args} />;
     },
 };
@@ -273,7 +283,7 @@ export const colorInputRTL = {
         disabled: false,
         rtl: true,
     },
-    render: (args) => {
+    render: ({ darkmode, rtl, ...args }) => {
         return <ColorInput {...args} />;
     },
 };

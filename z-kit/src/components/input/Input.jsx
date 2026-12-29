@@ -1,27 +1,56 @@
-import React, { useState, useEffect, useContext, useRef } from 'react';
+import React, { useState, useEffect, useContext, useRef, useId, forwardRef, useImperativeHandle } from 'react';
 import PropTypes from "prop-types";
 import './Input.scss';
 import { Loader } from '../spinner/Spinner'; //used by phone and payment inputs
 import { Dropdown, DropdownWrapper, DropdownTrigger, DropdownGroup, GroupTitle, GroupItem } from '../dropdown/Dropdown'; //used by color input
 import { Select } from '../select/Select'; //used by color input
 
+function useControllableValue(controlled, defaultValue) {
+    const [inner, setInner] = useState(defaultValue);
+    const isControlled = controlled !== undefined;
+    const value = isControlled ? controlled ?? '' : inner;
+    const setValue = (next) => {
+        if (!isControlled) setInner(next);
+    };
+    return [value, setValue];
+}
+
+function InputLabel({ label, required, htmlFor }) {
+    if (!label) return null;
+    return (
+        <label className="input-label" htmlFor={htmlFor}>
+            <p>
+                {label}
+                {required && <span className="input-required" aria-hidden="true">*</span>}
+            </p>
+        </label>
+    );
+}
+
 /*____________________ Input ____________________ */
 
-export function Input(props) {
+export const Input = forwardRef(function Input(props, ref) {
     const {
         label,
-        placeholder = "Placeholder",
-        disabled,
-        error,
-        errorText,
+        placeholder = 'placeholder',
+        disabled = false,
+        required = false,
+        fadeIconOnFocus = true,
+        showIcon = false,
+        value: valueProp,
+        defaultValue = '',
         onChange,
         onFocus,
         onBlur,
-        fadeIconOnFocus,
-        showIcon,
+        name,
+        id: idProp,
+        autoComplete,
+        error,
+        errorText,
+        ...rest
     } = props;
 
-    const [value, setValue] = useState('');
+    const [value, setValue] = useControllableValue(valueProp, defaultValue);
     const [isFocused, setIsFocused] = useState(false);
 
     const handleChange = (e) => {
@@ -35,15 +64,15 @@ export function Input(props) {
     const handleFocus = (e) => {
         setIsFocused(true);
         if (onFocus) {
-            onFocus();
+            onFocus(e);
         }
         e.target.select()
     };
 
-    const handleBlur = () => {
+    const handleBlur = (e) => {
         setIsFocused(false);
         if (onBlur) {
-            onBlur();
+            onBlur(e);
         }
     };
 
@@ -62,17 +91,19 @@ export function Input(props) {
     };
 
     const shouldFadeOut = isFocused && fadeIconOnFocus;
-    const id = `input-${label.replace(/\s+/g, '-').toLowerCase()}`;
+    const generatedId = useId();
+    const id = idProp ?? generatedId;
+    const errorId = `${id}-error`;
 
     return (
         <div className={`input ${showIcon ? 'has-icon' : ''} ${showIcon && shouldFadeOut ? 'icon-faded' : ''}`}>
-            {label && <label className='input-label'><p>{label}</p></label>}
+            <InputLabel label={label} required={required} htmlFor={id} />
             <div className="input-wrapper">
                 {renderIcon()}
                 <input
+                    {...rest}
                     type="text"
-                    autoComplete='off'
-                    className={`text-input ${error ? 'error' : ''}`}
+                    className={`text-input ${error ? 'error' : ''} ${rest.className || ''}`}
                     id={id}
                     value={value}
                     onChange={handleChange}
@@ -80,21 +111,28 @@ export function Input(props) {
                     onBlur={handleBlur}
                     placeholder={placeholder}
                     disabled={disabled}
+                    ref={ref}
+                    name={name}
+                    autoComplete={autoComplete}
+                    required={required}
+                    aria-invalid={error || undefined}
+                    aria-describedby={[rest['aria-describedby'], error && errorText && errorId].filter(Boolean).join(' ') || undefined}
                 />
             </div>
-            <label className={`input-error ${error ? 'visible' : ''}`}>
+            <span id={errorId} aria-live="polite" className={`input-error ${error ? 'visible' : ''}`}>
                 <small>{errorText}</small>
-            </label>
+            </span>
         </div>
     );
-}
+});
 
 Input.propTypes = {
-    label: PropTypes.string.isRequired,
-    placeholder: PropTypes.string.isRequired,
+    label: PropTypes.string,
+    placeholder: PropTypes.string,
     disabled: PropTypes.bool,
     // error: PropTypes.bool,
     // errorText: PropTypes.string,
+    required: PropTypes.bool,
     showIcon: PropTypes.bool,
     fadeIconOnFocus: PropTypes.bool,
     onChange: PropTypes.func,
@@ -102,37 +140,39 @@ Input.propTypes = {
     onBlur: PropTypes.func
 }
 
-Input.defaultProps = {
-    label: 'label',
-    details: 'details',
-    placeholder: 'placeholder',
-    disabled: false,
-    // error: false,
-    // errorText: 'invalid input',
-    showIcon: false,
-    fadeIconOnFocus: true
-}
 
 /*____________________ Password Input ____________________ */
 
 
-export function PasswordInput(props) {
+export const PasswordInput = forwardRef(function PasswordInput(props, ref) {
     const {
         label,
-        placeholder = "Password",
-        disabled,
+        placeholder = 'Password',
+        disabled = false,
+        required = false,
+        fadeIconOnFocus = true,
+        showIcon = false,
+        value: valueProp,
+        defaultValue = '',
         onChange,
         onFocus,
         onBlur,
-        fadeIconOnFocus,
-        showIcon,
+        name,
+        id: idProp,
+        autoComplete = 'current-password',
+        ...rest
     } = props;
 
-    const [value, setValue] = useState('');
+    const [value, setValue] = useControllableValue(valueProp, defaultValue);
 
     const [isFocused, setIsFocused] = useState(false);
     const [error, setError] = useState(false);
     const [errorText, setErrorText] = useState('');
+
+    useEffect(() => {
+        setError(false);
+        setErrorText('');
+    }, [value]);
 
     const handleChange = (e) => {
         setValue(e.target.value);
@@ -146,12 +186,12 @@ export function PasswordInput(props) {
     const handleFocus = (e) => {
         setIsFocused(true);
         if (onFocus) {
-            onFocus();
+            onFocus(e);
         };
         e.target.select();
     };
 
-    const handleBlur = () => {
+    const handleBlur = (e) => {
         const password = value;
         let isValid = true;
         let errorMessage = "";
@@ -187,7 +227,7 @@ export function PasswordInput(props) {
         setErrorText(isValid ? "" : errorMessage);
 
         if (onBlur) {
-            onBlur();
+            onBlur(e);
         }
     };
 
@@ -206,17 +246,19 @@ export function PasswordInput(props) {
     };
 
     const shouldFadeOut = isFocused && fadeIconOnFocus;
-    const id = `input-${label.replace(/\s+/g, '-').toLowerCase()}`;
+    const generatedId = useId();
+    const id = idProp ?? generatedId;
+    const errorId = `${id}-error`;
 
     return (
         <div className={`input ${showIcon ? 'has-icon' : ''} ${showIcon && shouldFadeOut ? 'icon-faded' : ''}`}>
-            {label && <label className='input-label'><p>{label}</p></label>}
+            <InputLabel label={label} required={required} htmlFor={id} />
             <div className="input-wrapper">
                 {renderIcon()}
                 <input
+                    {...rest}
                     type="password"
-                    autoComplete='off'
-                    className={`password-input ${error ? 'error' : ''}`}
+                    className={`password-input ${error ? 'error' : ''} ${rest.className || ''}`}
                     id={id}
                     value={value}
                     onChange={handleChange}
@@ -224,35 +266,53 @@ export function PasswordInput(props) {
                     onBlur={handleBlur}
                     placeholder={placeholder}
                     disabled={disabled}
+                    ref={ref}
+                    name={name}
+                    autoComplete={autoComplete}
+                    required={required}
+                    aria-invalid={error || undefined}
+                    aria-describedby={[rest['aria-describedby'], error && errorText && errorId].filter(Boolean).join(' ') || undefined}
                 />
             </div>
-            <label className={`input-error ${error ? 'visible' : ''}`}>
+            <span id={errorId} aria-live="polite" className={`input-error ${error ? 'visible' : ''}`}>
                 <small>{errorText}</small>
-            </label>
+            </span>
         </div>
     );
-}
+});
 
 /*____________________ Email Input ____________________ */
 
 
-export function EmailInput(props) {
+export const EmailInput = forwardRef(function EmailInput(props, ref) {
     const {
         label,
-        placeholder = "name@example.com",
-        disabled,
+        placeholder = 'name@example.com',
+        disabled = false,
+        required = false,
+        fadeIconOnFocus = true,
+        showIcon = false,
+        value: valueProp,
+        defaultValue = '',
         onChange,
         onFocus,
         onBlur,
-        fadeIconOnFocus,
-        showIcon,
+        name,
+        id: idProp,
+        autoComplete = 'email',
+        ...rest
     } = props;
 
-    const [value, setValue] = useState('');
+    const [value, setValue] = useControllableValue(valueProp, defaultValue);
 
     const [isFocused, setIsFocused] = useState(false);
     const [error, setError] = useState(false);
     const [errorText, setErrorText] = useState('');
+
+    useEffect(() => {
+        setError(false);
+        setErrorText('');
+    }, [value]);
 
     const handleChange = (e) => {
         setValue(e.target.value);
@@ -265,12 +325,12 @@ export function EmailInput(props) {
 
     const handleFocus = (e) => {
         setIsFocused(true);
-        if (onFocus) onFocus();
+        if (onFocus) onFocus(e);
         e.target.select();
     };
 
-    const handleBlur = () => {
-        const regex = /^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+    const handleBlur = (e) => {
+        const regex = /^[a-zA-Z0-9._+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
         const isValid = regex.test(value);
 
         setIsFocused(false);
@@ -278,7 +338,7 @@ export function EmailInput(props) {
         setErrorText(isValid ? "" : "Invalid Email");  // Clear error when valid
 
         if (onBlur) {
-            onBlur();
+            onBlur(e);
         }
     };
 
@@ -297,17 +357,19 @@ export function EmailInput(props) {
     };
 
     const shouldFadeOut = isFocused && fadeIconOnFocus;
-    const id = `input-${label.replace(/\s+/g, '-').toLowerCase()}`;
+    const generatedId = useId();
+    const id = idProp ?? generatedId;
+    const errorId = `${id}-error`;
 
     return (
         <div className={`input ${showIcon ? 'has-icon' : ''} ${showIcon && shouldFadeOut ? 'icon-faded' : ''}`}>
-            {label && <label className='input-label'><p>{label}</p></label>}
+            <InputLabel label={label} required={required} htmlFor={id} />
             <div className="input-wrapper">
                 {renderIcon()}
                 <input
+                    {...rest}
                     type="email"
-                    autoComplete='off'
-                    className={`email-input ${error ? 'error' : ''}`}
+                    className={`email-input ${error ? 'error' : ''} ${rest.className || ''}`}
                     id={id}
                     value={value}
                     onChange={handleChange}
@@ -315,14 +377,20 @@ export function EmailInput(props) {
                     onBlur={handleBlur}
                     placeholder={placeholder}
                     disabled={disabled}
+                    ref={ref}
+                    name={name}
+                    autoComplete={autoComplete}
+                    required={required}
+                    aria-invalid={error || undefined}
+                    aria-describedby={[rest['aria-describedby'], error && errorText && errorId].filter(Boolean).join(' ') || undefined}
                 />
             </div>
-            <label className={`input-error ${error ? 'visible' : ''}`}>
+            <span id={errorId} aria-live="polite" className={`input-error ${error ? 'visible' : ''}`}>
                 <small>{errorText}</small>
-            </label>
+            </span>
         </div>
     );
-}
+});
 
 /*____________________ Phone Input ____________________ */
 
@@ -572,55 +640,54 @@ function sanitizePhone(raw) {
     return result;
 }
 
-export function PhoneInput(props) {
+export const PhoneInput = forwardRef(function PhoneInput(props, ref) {
     const {
         label,
-        placeholder = "+000 000 000 000",
-        disabled,
+        placeholder = '+000 000 000 000',
+        disabled = false,
+        required = false,
+        fadeIconOnFocus = true,
+        showIcon = false,
+        value: valueProp,
+        defaultValue = '',
         onChange,
         onFocus,
         onBlur,
-        fadeIconOnFocus,
-        showIcon,
+        name,
+        id: idProp,
+        autoComplete = 'tel',
+        ...rest
     } = props;
 
-    const [value, setValue] = useState('');
+    const [raw, setValue] = useControllableValue(valueProp, defaultValue);
+    const value = sanitizePhone(String(raw));
 
     const [isFocused, setIsFocused] = useState(false);
     const [error, setError] = useState(false);
     const [errorText, setErrorText] = useState('');
-    const [detectedCountry, setDetectedCountry] = useState(null);
+
+    useEffect(() => {
+        setError(false);
+        setErrorText('');
+    }, [value]);
+    const detectedCountry = detectCountry(value);
     const [isValidating, setIsValidating] = useState(false); // only shown when there is NO detected country
-    const [flagKey, setFlagKey] = useState(0); // bumped on country change to replay blur-in + shine
 
     const handleChange = (e) => {
         const sanitized = sanitizePhone(e.target.value);
-        const nextDetectedCountry = detectCountry(sanitized);
-
-        const prevCode = detectedCountry?.country ?? null;
-        const nextCode = nextDetectedCountry?.country ?? null;
-        const countryChanged = prevCode !== nextCode;
-
         setValue(sanitized);
         setError(false);
         setErrorText('');
-        setDetectedCountry(nextDetectedCountry);
-        if (countryChanged) {
-            setFlagKey((prev) => prev + 1);
-        }
-
-        if (onChange) {
-            onChange(sanitized);
-        }
+        onChange?.(sanitized);
     };
 
     const handleFocus = (e) => {
         setIsFocused(true);
-        if (onFocus) onFocus();
+        if (onFocus) onFocus(e);
         e.target.select();
     };
 
-    const handleBlur = () => {
+    const handleBlur = (e) => {
         const digits = value.replace(/\D/g, '');
         const totalLen = value.startsWith('+') ? digits.length + 1 : digits.length;
 
@@ -662,7 +729,7 @@ export function PhoneInput(props) {
             setErrorText(nextErrorText);
         }, 0);
 
-        if (onBlur) onBlur();
+        if (onBlur) onBlur(e);
     };
 
     const renderIcon = () => {
@@ -674,7 +741,7 @@ export function PhoneInput(props) {
             <span className={`input-icon ${fadeClass}`}>
                 {detectedCountry ? (
                     <CountryFlag
-                        key={flagKey}
+                        key={detectedCountry.country}
                         countryCode={detectedCountry.country}
                         width={20}
                         height={16}
@@ -697,17 +764,19 @@ export function PhoneInput(props) {
     };
 
     const shouldFadeOut = isFocused && fadeIconOnFocus;
-    const id = `input-${label.replace(/\s+/g, '-').toLowerCase()}`;
+    const generatedId = useId();
+    const id = idProp ?? generatedId;
+    const errorId = `${id}-error`;
 
     return (
         <div className={`input ${showIcon ? 'has-icon' : ''} ${showIcon && shouldFadeOut ? 'icon-faded' : ''}`}>
-            {label && <label className="input-label"><p>{label}</p></label>}
+            <InputLabel label={label} required={required} htmlFor={id} />
             <div className="input-wrapper">
                 {renderIcon()}
                 <input
+                    {...rest}
                     type="tel"
-                    autoComplete="off"
-                    className={`phone-input ${error ? 'error' : ''}`}
+                    className={`phone-input ${error ? 'error' : ''} ${rest.className || ''}`}
                     id={id}
                     value={formatNumber(value, 3)}
                     onChange={handleChange}
@@ -716,15 +785,21 @@ export function PhoneInput(props) {
                     placeholder={placeholder}
                     disabled={disabled}
                     inputMode="numeric"
-                    maxLength={16}
+                    maxLength={20}
+                    ref={ref}
+                    name={name}
+                    autoComplete={autoComplete}
+                    required={required}
+                    aria-invalid={error || undefined}
+                    aria-describedby={[rest['aria-describedby'], error && errorText && errorId].filter(Boolean).join(' ') || undefined}
                 />
             </div>
-            <label className={`input-error ${error ? 'visible' : ''}`}>
+            <span id={errorId} aria-live="polite" className={`input-error ${error ? 'visible' : ''}`}>
                 <small>{errorText}</small>
-            </label>
+            </span>
         </div>
     );
-}
+});
 /*____________________ Payment Input ____________________ */
 
 // Shared dark-mode watcher — reused by CardProvider and the default fallback icon.
@@ -1183,28 +1258,41 @@ function caretPositionForDigitCount(digitCount) {
 
 // ==================== PAYMENT INPUT ====================
 
-export const PaymentInput = (props) => {
+export const PaymentInput = forwardRef(function PaymentInput(props, ref) {
     const {
         label,
-        placeholder = "0000 0000 0000 0000",
-        disabled,
+        placeholder = '0000 0000 0000 0000',
+        disabled = false,
+        required = false,
+        fadeIconOnFocus = true,
+        showIcon = false,
+        value: valueProp,
+        defaultValue = '',
         onChange,
         onFocus,
         onBlur,
-        fadeIconOnFocus,
+        name,
+        id: idProp,
+        autoComplete = 'cc-number',
         supportedPaymentMethods,
-        showIcon,
+        ...rest
     } = props;
 
-    const [value, setValue] = useState(''); // raw digits, source of truth
+    const [raw, setValue] = useControllableValue(valueProp, defaultValue);
+    const value = String(raw).replace(/\D/g, '');
     const [isFocused, setIsFocused] = useState(false);
     const [error, setError] = useState(false);
     const [errorText, setErrorText] = useState('');
-    const [detectedCard, setDetectedCard] = useState(null);
+
+    useEffect(() => {
+        setError(false);
+        setErrorText('');
+    }, [value]);
+    const detectedCard = detectCard(value, supportedPaymentMethods);
     const [isValidating, setIsValidating] = useState(false);
-    const [cardKey, setCardKey] = useState(0);
 
     const inputRef = useRef(null);
+    useImperativeHandle(ref, () => inputRef.current, []);
     const pendingCursorRef = useRef(null);
 
     const isDark = useIsDark();
@@ -1219,19 +1307,11 @@ export const PaymentInput = (props) => {
     // single place that actually mutates state, used by both typing and
     // our manual backspace/delete handling below
     const applyNewDigits = (sanitized, digitsBeforeCursor) => {
-        const nextDetectedCard = detectCard(sanitized, supportedPaymentMethods);
-        const prevCode = detectedCard?.card ?? null;
-        const nextCode = nextDetectedCard?.card ?? null;
-        const cardChanged = prevCode !== nextCode;
-
         pendingCursorRef.current = caretPositionForDigitCount(digitsBeforeCursor);
-
         setValue(sanitized);
         setError(false);
         setErrorText('');
-        setDetectedCard(nextDetectedCard);
-        if (cardChanged) setCardKey((prev) => prev + 1);
-        if (onChange) onChange(sanitized);
+        onChange?.(sanitized);
     };
 
     // handles typing digits / pasting — browser edit already reflects the
@@ -1247,6 +1327,8 @@ export const PaymentInput = (props) => {
     // handles Backspace/Delete ourselves so the browser never touches the
     // DOM directly — this is what avoids the divergence-driven caret jump
     const handleKeyDown = (e) => {
+        rest.onKeyDown?.(e);
+        if (e.defaultPrevented) return;
         if (e.key !== 'Backspace' && e.key !== 'Delete') return;
         if (e.metaKey || e.ctrlKey || e.altKey) return; // leave word/line deletes to default
 
@@ -1281,13 +1363,13 @@ export const PaymentInput = (props) => {
         applyNewDigits(newDigits, newDigitCount);
     };
 
-    const handleFocus = () => {
+    const handleFocus = (e) => {
         setIsFocused(true);
-        if (onFocus) onFocus();
+        if (onFocus) onFocus(e);
         inputRef.current?.select();
     };
 
-    const handleBlur = () => {
+    const handleBlur = (e) => {
         const totalLen = value.length;
         const showLoader = !detectedCard && value;
         setIsFocused(false);
@@ -1317,7 +1399,7 @@ export const PaymentInput = (props) => {
             setErrorText(nextErrorText);
         }, 0);
 
-        if (onBlur) onBlur();
+        if (onBlur) onBlur(e);
     };
 
     const renderIcon = () => {
@@ -1329,7 +1411,7 @@ export const PaymentInput = (props) => {
             <span className={`input-icon ${fadeClass}`}>
                 {detectedCard ? (
                     <CardProvider
-                        key={cardKey}
+                        key={detectedCard.card}
                         cardProvider={detectedCard.card}
                         width={20}
                         height={16}
@@ -1344,17 +1426,20 @@ export const PaymentInput = (props) => {
     };
 
     const shouldFadeOut = isFocused && fadeIconOnFocus;
-    const id = `input-${label?.replace(/\s+/g, '-').toLowerCase() || 'payment-input'}`;
+    const generatedId = useId();
+    const id = idProp ?? generatedId;
+    const errorId = `${id}-error`;
 
     return (
         <div className={`input ${showIcon ? 'has-icon' : ''} ${showIcon && shouldFadeOut ? 'icon-faded' : ''}`}>
-            {label && <label className="input-label"><p>{label}</p></label>}
+            <InputLabel label={label} required={required} htmlFor={id} />
             <div className="input-wrapper">
                 {renderIcon()}
                 <input
+                    {...rest}
                     ref={inputRef}
                     type="text"
-                    className={`payment-input ${error ? 'error' : ''}`}
+                    className={`payment-input ${error ? 'error' : ''} ${rest.className || ''}`}
                     id={id}
                     value={formatNumber(value)}
                     onChange={handleChange}
@@ -1365,14 +1450,19 @@ export const PaymentInput = (props) => {
                     disabled={disabled}
                     inputMode="numeric"
                     maxLength={23}
+                    name={name}
+                    autoComplete={autoComplete}
+                    required={required}
+                    aria-invalid={error || undefined}
+                    aria-describedby={[rest['aria-describedby'], error && errorText && errorId].filter(Boolean).join(' ') || undefined}
                 />
             </div>
-            <label className={`input-error ${error ? 'visible' : ''}`}>
+            <span id={errorId} aria-live="polite" className={`input-error ${error ? 'visible' : ''}`}>
                 <small>{errorText}</small>
-            </label>
+            </span>
         </div>
     );
-};
+});
 
 
 /* color picker input */
@@ -1639,23 +1729,36 @@ const ColorSwatch = ({ color }) => (
 
 /* ───────────────────────── ColorInput ───────────────────────── */
 
-export const ColorInput = (props) => {
+export const ColorInput = forwardRef(function ColorInput(props, ref) {
     const {
         label,
         placeholder,
-        disabled,
+        disabled = false,
+        required = false,
+        fadeIconOnFocus = true,
+        showIcon = false,
+        value: valueProp,
+        defaultValue = '',
         onChange,
         onFocus,
         onBlur,
-        fadeIconOnFocus,
+        name,
+        id: idProp,
+        autoComplete = 'off',
         withSelect = false,
+        ...rest
     } = props;
 
-    const [value, setValue] = useState('');
+    const [value, setValue] = useControllableValue(valueProp, defaultValue);
     const [isFocused, setIsFocused] = useState(false);
     const [error, setError] = useState(false);
     const [errorText, setErrorText] = useState('');
-    const [detectedColor, setDetectedColor] = useState(null);
+
+    useEffect(() => {
+        setError(false);
+        setErrorText('');
+    }, [value]);
+    const detectedColor = detectColor(value);
     const [placeholderIndex, setPlaceholderIndex] = useState(0);
     const [format, setFormat] = useState('auto'); // selected dropdown format
 
@@ -1700,7 +1803,6 @@ export const ColorInput = (props) => {
         setValue(next);
         setError(false);
         setErrorText('');
-        setDetectedColor(nextDetected);
 
         // A specific format is selected, but the user typed a valid color
         // that doesn't match it — follow their lead and sync the dropdown:
@@ -1734,7 +1836,6 @@ export const ColorInput = (props) => {
 
         const redetected = detectColor(converted);
         setValue(converted);
-        setDetectedColor(redetected);
         setError(false);
         setErrorText('');
 
@@ -1745,11 +1846,11 @@ export const ColorInput = (props) => {
 
     const handleFocus = (e) => {
         setIsFocused(true);
-        if (onFocus) onFocus();
+        if (onFocus) onFocus(e);
         e.target.select();
     };
 
-    const handleBlur = () => {
+    const handleBlur = (e) => {
         setIsFocused(false);
 
         let nextError = false;
@@ -1765,25 +1866,27 @@ export const ColorInput = (props) => {
         setError(nextError);
         setErrorText(nextErrorText);
 
-        if (onBlur) onBlur();
+        if (onBlur) onBlur(e);
     };
 
     const shouldFadeOut = isFocused && fadeIconOnFocus;
-    const id = `input-${label.replace(/\s+/g, '-').toLowerCase()}`;
+    const generatedId = useId();
+    const id = idProp ?? generatedId;
+    const errorId = `${id}-error`;
     const selectedOption = FORMAT_OPTIONS.find((o) => o.value === format);
 
     return (
         <div className={`input has-icon ${withSelect ? 'with-select' : ''} ${shouldFadeOut ? 'icon-faded' : ''}`}>
-            {label && <label className="input-label"><p>{label}</p></label>}
+            <InputLabel label={label} required={required} htmlFor={id} />
             <div className="input-wrapper">
                 <span className={`input-icon ${shouldFadeOut ? 'fade-out' : ''}`}>
                     <ColorSwatch color={detectedColor?.css ?? null} />
                 </span>
 
                 <input
+                    {...rest}
                     type="text"
-                    autoComplete="off"
-                    className={`color-input ${error ? 'error' : ''}`}
+                    className={`color-input ${error ? 'error' : ''} ${rest.className || ''}`}
                     id={id}
                     value={value}
                     onChange={handleChange}
@@ -1791,6 +1894,12 @@ export const ColorInput = (props) => {
                     onBlur={handleBlur}
                     placeholder=""
                     disabled={disabled}
+                    ref={ref}
+                    name={name}
+                    autoComplete={autoComplete}
+                    required={required}
+                    aria-invalid={error || undefined}
+                    aria-describedby={[rest['aria-describedby'], error && errorText && errorId].filter(Boolean).join(' ') || undefined}
                 />
                 {!value && (
                     <span className={`color-input-placeholder ${shouldFadeOut ? 'icon-faded' : ''} ${isPlaceholderFading ? 'fading' : ''}`}>
@@ -1827,9 +1936,9 @@ export const ColorInput = (props) => {
                     </DropdownWrapper>
                 )}
             </div>
-            <label className={`input-error ${error ? 'visible' : ''}`}>
+            <span id={errorId} aria-live="polite" className={`input-error ${error ? 'visible' : ''}`}>
                 <small>{errorText}</small>
-            </label>
+            </span>
         </div>
     );
-};
+});

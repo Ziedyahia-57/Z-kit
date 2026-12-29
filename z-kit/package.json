@@ -25,7 +25,8 @@
     "preview": "vite preview",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build",
-    "chromatic": "npx chromatic --project-token=chpt_8200913da3419ac"
+    "chromatic": "npx chromatic --project-token=chpt_8200913da3419ac",
+    "typecheck": "tsc --noEmit"
   },
   "peerDependencies": {
     "react": "^19.0.0",
@@ -42,8 +43,8 @@
     "@storybook/addon-docs": "^10.3.5",
     "@storybook/addon-vitest": "^10.3.5",
     "@storybook/react-vite": "^10.3.5",
-    "@types/react": "^19.2.14",
-    "@types/react-dom": "^19.2.3",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.0.1",
     "@vitest/browser": "4.1.12",
     "@vitest/browser-playwright": "4.1.12",
@@ -58,6 +59,7 @@
     "prop-types": "^15.8.1",
     "sass-embedded": "^1.98.0",
     "storybook": "^10.3.6",
+    "typescript": "^7.1.2",
     "vite": "^8.0.1",
     "vitest": "4.1.12"
   },

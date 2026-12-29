@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useLayoutEffect, useCallback, useId } from 'react';
+import { createPortal } from 'react-dom';
 import './Tooltip.scss';
 import { Kbd, KbdGroup } from "../kbd/Kbd";
 
@@ -9,6 +10,14 @@ const tooltipBus = new EventTarget();
 
 const OPEN_DELAY = 300;  // debounce before showing on hover, avoids flicker on fast mouse travel
 const CLOSE_DELAY = 100; // small grace period on mouse-leave (lets you move mouse into the tooltip itself, if hoverable)
+
+// Closest the arrow's center may get to a corner: 8px box radius + half the rotated arrow's diagonal
+const ARROW_INSET = 16;
+
+const clampArrow = (value, size) => {
+    const inset = Math.min(ARROW_INSET, size / 2); // very small tooltips just center it
+    return Math.max(inset, Math.min(size - inset, value));
+};
 
 export const Tooltip = ({
     children,
@@ -25,7 +34,7 @@ export const Tooltip = ({
     const id = useId();
     const [isVisible, setIsVisible] = useState(false);
     const [computedDirection, setComputedDirection] = useState(direction);
-    const [shift, setShift] = useState({ x: 0, y: 0 });
+    const [pos, setPos] = useState({ top: 0, left: 0 });
     const wrapperRef = useRef(null);
     const tooltipRef = useRef(null);
     const openTimer = useRef(null);
@@ -42,10 +51,11 @@ export const Tooltip = ({
     };
 
     const openNow = useCallback(() => {
+        if (disabled) return;
         clearTimers();
         tooltipBus.dispatchEvent(new CustomEvent('tooltip:open', { detail: { id } }));
         setIsVisible(true);
-    }, [id]);
+    }, [disabled, id]);
 
     const openDelayed = useCallback(() => {
         if (disabled) return;
@@ -74,11 +84,8 @@ export const Tooltip = ({
         const onScrollOrResize = () => {
             if (isVisibleRef.current) close(true);
         };
-        const onPointerDownOutside = (e) => {
-            if (isVisibleRef.current && wrapperRef.current && !wrapperRef.current.contains(e.target)) {
-                close(true);
-            }
-        };
+        // Any click closes it, wherever it lands. This also cancels a pending open.
+        const onAnyClick = () => close(true);
         const onWindowBlur = () => {
             if (isVisibleRef.current) close(true);
         };
@@ -87,8 +94,9 @@ export const Tooltip = ({
         window.addEventListener('keydown', onKeyDown);
         window.addEventListener('scroll', onScrollOrResize, true); // capture so any scrollable ancestor counts
         window.addEventListener('resize', onScrollOrResize);
-        document.addEventListener('mousedown', onPointerDownOutside, true);
-        document.addEventListener('touchstart', onPointerDownOutside, true);
+        document.addEventListener('mousedown', onAnyClick, true);
+        document.addEventListener('click', onAnyClick, true); // also covers Enter/Space on buttons
+        document.addEventListener('touchstart', onAnyClick, true);
         window.addEventListener('blur', onWindowBlur);
 
         return () => {
@@ -96,8 +104,9 @@ export const Tooltip = ({
             window.removeEventListener('keydown', onKeyDown);
             window.removeEventListener('scroll', onScrollOrResize, true);
             window.removeEventListener('resize', onScrollOrResize);
-            document.removeEventListener('mousedown', onPointerDownOutside, true);
-            document.removeEventListener('touchstart', onPointerDownOutside, true);
+            document.removeEventListener('mousedown', onAnyClick, true);
+            document.removeEventListener('click', onAnyClick, true);
+            document.removeEventListener('touchstart', onAnyClick, true);
             window.removeEventListener('blur', onWindowBlur);
         };
     }, [id, close]);
@@ -144,69 +153,80 @@ export const Tooltip = ({
         if (!tooltip || !isVisible) return;
 
         const tooltipRect = tooltip.getBoundingClientRect();
-        let pos;
+        const vertical = computedDirection === 'top' || computedDirection === 'bottom';
+        const arrow = vertical
+            ? clampArrow(e.clientX - tooltipRect.left, tooltipRect.width)
+            : clampArrow(e.clientY - tooltipRect.top, tooltipRect.height);
 
-        if (computedDirection === 'top' || computedDirection === 'bottom') {
-            pos = e.clientX - tooltipRect.left;
-            pos = Math.max(10, Math.min(tooltipRect.width - 10, pos));
-        } else {
-            pos = e.clientY - tooltipRect.top;
-            pos = Math.max(10, Math.min(tooltipRect.height - 10, pos));
-        }
-
-        tooltip.style.setProperty('--arrow-pos', `${pos}px`);
+        tooltip.style.setProperty('--arrow-pos', `${arrow}px`);
     }, [isVisible, computedDirection]);
 
+    // Position the fixed tooltip against the trigger's viewport rectangle
     useLayoutEffect(() => {
         if (!isVisible) return;
-        const wrapper = wrapperRef.current;
-        const tooltip = tooltipRef.current;
-        if (!wrapper || !tooltip) return;
+        const trigger = wrapperRef.current?.getBoundingClientRect();
+        const el = tooltipRef.current;
+        if (!trigger || !el) return;
 
-        // Reset arrow to center when tooltip appears
-        tooltip.style.setProperty('--arrow-pos', '50%');
-
+        const gap = 10;
         const margin = 8;
-        const triggerRect = wrapper.getBoundingClientRect();
-        const tooltipRect = tooltip.getBoundingClientRect();
+        const w = el.offsetWidth; // offset* ignores the animation transform
+        const h = el.offsetHeight;
         const vw = window.innerWidth;
         const vh = window.innerHeight;
+        const clamp = (v, min, max) => Math.max(min, Math.min(v, max));
 
         // Flip to the opposite side if there's no room in the requested direction
-        let nextDirection = direction;
-        if (direction === 'top' && triggerRect.top - tooltipRect.height - margin < 0) {
-            nextDirection = 'bottom';
-        } else if (direction === 'bottom' && triggerRect.bottom + tooltipRect.height - margin > vh) {
-            nextDirection = 'top';
-        } else if (direction === 'left' && triggerRect.left - tooltipRect.width - margin < 0) {
-            nextDirection = 'right';
-        } else if (direction === 'right' && triggerRect.right + tooltipRect.width - margin > vw) {
-            nextDirection = 'left';
-        }
+        let dir = direction;
+        if (dir === 'top' && trigger.top - h - gap < margin) dir = 'bottom';
+        else if (dir === 'bottom' && trigger.bottom + h + gap > vh - margin) dir = 'top';
+        else if (dir === 'left' && trigger.left - w - gap < margin) dir = 'right';
+        else if (dir === 'right' && trigger.right + w + gap > vw - margin) dir = 'left';
 
-        // Slide along the perpendicular axis so the body never clips the viewport edge
-        let shiftX = 0;
-        let shiftY = 0;
+        const vertical = dir === 'top' || dir === 'bottom';
+        const centerX = trigger.left + trigger.width / 2;
+        const centerY = trigger.top + trigger.height / 2;
 
-        if (nextDirection === 'top' || nextDirection === 'bottom') {
-            const centerX = triggerRect.left + triggerRect.width / 2;
-            const halfWidth = tooltipRect.width / 2;
-            const overflowLeft = margin - (centerX - halfWidth);
-            const overflowRight = centerX + halfWidth - (vw - margin);
-            if (overflowLeft > 0) shiftX = overflowLeft;
-            else if (overflowRight > 0) shiftX = -overflowRight;
+        let top;
+        let left;
+        if (vertical) {
+            top = dir === 'top' ? trigger.top - h - gap : trigger.bottom + gap;
+            left = clamp(centerX - w / 2, margin, vw - w - margin);
         } else {
-            const centerY = triggerRect.top + triggerRect.height / 2;
-            const halfHeight = tooltipRect.height / 2;
-            const overflowTop = margin - (centerY - halfHeight);
-            const overflowBottom = centerY + halfHeight - (vh - margin);
-            if (overflowTop > 0) shiftY = overflowTop;
-            else if (overflowBottom > 0) shiftY = -overflowBottom;
+            left = dir === 'left' ? trigger.left - w - gap : trigger.right + gap;
+            top = clamp(centerY - h / 2, margin, vh - h - margin);
         }
 
-        setComputedDirection(nextDirection);
-        setShift({ x: shiftX, y: shiftY });
-    }, [isVisible, direction]);
+        // Point the arrow at the trigger, even when the box was pushed inward
+        const arrow = vertical ? centerX - left : centerY - top;
+        el.style.setProperty('--arrow-pos', `${clampArrow(arrow, vertical ? w : h)}px`);
+
+        setComputedDirection(dir);
+        setPos({ top, left });
+    }, [isVisible, direction, title, text]);
+
+    const tooltip = (
+        <div
+            ref={tooltipRef}
+            className={`tooltip-wrapper ${computedDirection} ${isVisible ? 'visible' : ''}`}
+            style={pos}
+            role="tooltip"
+        >
+            <div className={`tooltip-header ${titleChildren || (shortcut && shortcut.length > 0) ? 'inline' : ''}`}>
+                <span className="tooltip-title"><p>{title}</p></span>
+                {shortcutPosition === "title" && renderShortcut()}
+                {titleChildren}
+            </div>
+
+            {text &&
+                <div className={`tooltip-content ${textChildren || (shortcut && shortcut.length > 0) ? 'inline' : ''}`}>
+                    <span className="tooltip-text"><p>{text}</p></span>
+                    {shortcutPosition === "content" && renderShortcut()}
+                    {textChildren}
+                </div>
+            }
+        </div>
+    );
 
     return (
         <div
@@ -215,32 +235,12 @@ export const Tooltip = ({
             onMouseEnter={openDelayed}
             onMouseLeave={() => close(false)}
             onMouseMove={handleMouseMove}
-            onFocus={openNow}
+            // keyboard focus only, so the focus caused by a click doesn't reopen it
+            onFocus={(e) => e.target.matches(':focus-visible') && openNow()}
             onBlur={() => close(false)}
-            onMouseDown={() => close(true)}
-            onTouchStart={openNow}
         >
             {children}
-            <div
-                ref={tooltipRef}
-                className={`tooltip-wrapper ${computedDirection} ${isVisible ? 'visible' : ''}`}
-                style={{ '--shift-x': `${shift.x}px`, '--shift-y': `${shift.y}px` }}
-                role="tooltip"
-            >
-                <div className={`tooltip-header ${titleChildren || (shortcut && shortcut.length > 0) ? 'inline' : ''}`}>
-                    <span className="tooltip-title"><p>{title}</p></span>
-                    {shortcutPosition === "title" && renderShortcut()}
-                    {titleChildren}
-                </div>
-
-                {text &&
-                    <div className={`tooltip-content ${textChildren || (shortcut && shortcut.length > 0) ? 'inline' : ''}`}>
-                        <span className="tooltip-text"><p>{text}</p></span>
-                        {shortcutPosition === "content" && renderShortcut()}
-                        {textChildren}
-                    </div>
-                }
-            </div>
+            {typeof document !== 'undefined' && createPortal(tooltip, document.body)}
         </div>
     );
 };

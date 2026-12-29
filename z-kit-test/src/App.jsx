@@ -1,187 +1,206 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import {
+    BarChart3, DollarSign, Folder, FolderOpen, House, Moon, Percent, Settings, ShoppingBag, Sun, Users,
+} from 'lucide-react';
 import {
     Button,
-    Dropdown,
-    DropdownGroup,
-    DropdownTrigger,
-    DropdownWrapper,
-    EmailInput,
-    GroupItem,
-    Input,
-    PhoneInput,
-    Search,
-    Textarea,
+    Chart,
+    Sidebar,
+    SidebarGroup,
+    SidebarItem,
+    SidebarMenu,
+    SidebarProvider,
+    SidebarTrigger, Tooltip
 } from 'z-kit';
 import 'z-kit/styles.css';
+import Page from './Pages';
 import './App.css';
 
-const topics = [
-    'Product demo',
-    'Pricing and plans',
-    'Technical support',
-    'Partnership',
-    'Account management',
-    'Billing and payments',
-    'Feature request',
-    'Other inquiry',
+/* Sample data: replace with your own. */
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const points = (values) => values.map((y, i) => ({ x: MONTHS[i], y }));
+
+const STATS = [
+    {
+        title: 'Revenue', value: '$761K', unit: 'USD', color: 'red', Icon: DollarSign,
+        data: [42, 45, 51, 49, 58, 61, 59, 66, 71, 74, 88, 97]
+    },
+    {
+        title: 'Orders', value: '10,700', unit: 'orders', color: 'red', Icon: ShoppingBag,
+        data: [610, 640, 720, 700, 810, 860, 830, 910, 980, 1020, 1240, 1380]
+    },
+    {
+        title: 'Customers', value: '4,300', unit: 'new', color: 'red', Icon: Users,
+        data: [210, 230, 280, 260, 310, 340, 320, 370, 390, 420, 560, 610]
+    },
+    {
+        title: 'Conversion', value: '3.8', unit: 'percent', color: 'red', Icon: Percent,
+        data: [2.9, 3.0, 3.3, 3.1, 3.4, 3.5, 3.3, 3.6, 3.5, 3.7, 3.9, 3.8]
+    },
 ];
 
-function App() {
-    const [form, setForm] = useState({
-        name: '',
-        email: '',
-        phone: '',
-        company: '',
-        website: '',
-        topic: '',
-        details: '',
-    });
-    const [status, setStatus] = useState(null);
+const REVENUE = [{
+    name: 'Revenue',
+    color: 'red',
+    data: points([42, 45, 51, 49, 58, 61, 59, 66, 71, 74, 88, 97, 51, 62, 59, 57, 84, 62, 95].map((v) => v * 1000)),
+}];
 
-    const updateField = (field) => (value) => {
-        setForm((current) => ({ ...current, [field]: value }));
-        setStatus(null);
-    };
+const SOURCES = [
+    { name: 'Search', color: 'var(--red-500)', value: 18400 },
+    { name: 'Social', color: 'var(--red-400)', value: 9700 },
+    { name: 'Email', color: 'var(--red-300)', value: 6100 },
+    { name: 'Direct', color: 'var(--red-200)', value: 4800 },
+];
+const VISITS = SOURCES.reduce((total, s) => total + s.value, 0);
+const TRAFFIC = SOURCES.map(({ name, color, value }) => (
+    { name, color, stack: 'visits', data: [{ x: name, y: value }] }
+));
 
-    const handleSubmit = (event) => {
-        event.preventDefault();
+const FOLDERS = [
+    { label: 'Sales', items: ['Orders', 'Invoices', 'Refunds'] },
+    { label: 'Catalog', items: ['Products', 'Categories', 'Inventory'] },
+    { label: 'People', items: ['Customers', 'Team'] },
+];
 
-        if (!form.name.trim() || !form.email.trim() || !form.topic || !form.details.trim()) {
-            setStatus({
-                type: 'error',
-                message: 'Please complete your name, email, topic, and project details.',
-            });
-            return;
-        }
-
-        setStatus({
-            type: 'success',
-            message: 'Thanks for reaching out. Your request is ready to be sent.',
-        });
-    };
-
+function Card({ title, value, unit, Icon, className = '', children }) {
     return (
-        <main className="app-shell">
-            <div className="contact-layout">
-                <section className="contact-intro" aria-labelledby="page-title">
-                    <div className="brand-mark" aria-hidden="true">Z</div>
-                    <p className="eyebrow">LET'S TALK</p>
-                    <h1 className="page-title" id="page-title">Good things start with a conversation.</h1>
-                    <p className="intro-copy">
-                        Tell us a little about what you need. Our team will help you find the right next step.
-                    </p>
-                    <div className="response-note">
-                        <span className="status-dot" aria-hidden="true" />
-                        <span>Usually responds within one business day</span>
-                    </div>
-                </section>
-
-                <section className="form-card" aria-labelledby="form-title">
-                    <header className="form-heading">
-                        <div>
-                            <p className="eyebrow">CONTACT FORM</p>
-                            <h2 id="form-title">How can we help?</h2>
-                        </div>
-                        <span className="required-note">* Required</span>
-                    </header>
-
-                    <form className="contact-form" onSubmit={handleSubmit} noValidate>
-                        <div className="form-grid">
-                            <div className="form-field">
-                                <Input
-                                    label="Full name *"
-                                    placeholder="Your name"
-                                    onChange={updateField('name')}
-                                />
-                            </div>
-                            <div className="form-field">
-                                <EmailInput
-                                    label="Work email *"
-                                    placeholder="you@company.com"
-                                    onChange={updateField('email')}
-                                />
-                            </div>
-                            <div className="form-field">
-                                <PhoneInput
-                                    label="Phone number"
-                                    placeholder="+1 555 000 0000"
-                                    onChange={updateField('phone')}
-                                />
-                            </div>
-                            <div className="form-field">
-                                <Input
-                                    label="Company"
-                                    placeholder="Company name"
-                                    onChange={updateField('company')}
-                                />
-                            </div>
-                            <div className="form-field form-field--full">
-                                <label className="field-label" htmlFor="search-input">Company website</label>
-                                <Search
-                                    placeholder="Search or enter a website"
-                                    enableFavicon={false}
-                                    onChange={updateField('website')}
-                                />
-                            </div>
-                            <div className="form-field form-field--full">
-                                <span className="field-label" id="topic-label">What can we help with? *</span>
-                                <DropdownWrapper
-                                    value={form.topic}
-                                    onValueChange={updateField('topic')}
-                                >
-                                    <DropdownTrigger>
-                                        <button
-                                            className={`topic-trigger${form.topic ? ' has-value' : ''}`}
-                                            type="button"
-                                            aria-labelledby="topic-label"
-                                            aria-haspopup="listbox"
-                                        >
-                                            <span>{form.topic || 'Choose a topic'}</span>
-                                            <svg viewBox="0 0 24 24" aria-hidden="true">
-                                                <path d="m6 9 6 6 6-6" />
-                                            </svg>
-                                        </button>
-                                    </DropdownTrigger>
-                                    <Dropdown maxHeight={220}>
-                                        <DropdownGroup>
-                                            {topics.map((topic) => (
-                                                <GroupItem key={topic}>{topic}</GroupItem>
-                                            ))}
-                                        </DropdownGroup>
-                                    </Dropdown>
-                                </DropdownWrapper>
-                            </div>
-                            <div className="form-field form-field--full">
-                                <Textarea
-                                    label="Project details *"
-                                    placeholder="What are you hoping to achieve?"
-                                    maxLength={600}
-                                    showIcon
-                                    onChange={updateField('details')}
-                                />
-                            </div>
-                        </div>
-
-                        <div className="form-footer">
-                            <p className="privacy-note">Your information stays private and is only used to respond to your request.</p>
-                            <Button variant="primary" size="large" submit>
-                                Send request
-                                <svg viewBox="0 0 24 24" aria-hidden="true">
-                                    <path d="M5 12h14M13 6l6 6-6 6" />
-                                </svg>
-                            </Button>
-                        </div>
-
-                        {status && (
-                            <p className={`form-status form-status--${status.type}`} role={status.type === 'error' ? 'alert' : 'status'}>
-                                {status.message}
-                            </p>
-                        )}
-                    </form>
-                </section>
+        <section className={`card ${className}`}>
+            <div className="card__head">
+                <p className="card__title">
+                    <Icon size={16} aria-hidden="true" />
+                    {title}
+                </p>
+                <div className="card__figure">
+                    <span className="card__value">{value}</span>
+                    <span className="card__unit">{unit}</span>
+                </div>
             </div>
-        </main>
+            <div className="card__chart">{children}</div>
+        </section>
     );
 }
 
-export default App;
+export default function App() {
+    const [page, setPage] = useState('Overview');
+    const [dark, setDark] = useState(() => document.body.getAttribute('data-dark') === 'true');
+
+    useEffect(() => {
+        document.body.setAttribute('data-dark', String(dark));
+    }, [dark]);
+
+    const item = (label, Icon) => (
+        <Tooltip title={label} direction="right">
+            <SidebarItem
+                key={label}
+                label={label}
+                icon={Icon && <Icon />}
+                active={page === label}
+                color={page === label ? 'var(--primary)' : undefined}
+                onClick={() => setPage(label)}
+            />
+        </Tooltip>
+    );
+
+    return (
+        <SidebarProvider>
+            <div className="dash">
+                <Sidebar
+                    search
+                    footer={
+                        <SidebarMenu aria-label="Account">
+                            <SidebarGroup>{item('Settings', Settings)}</SidebarGroup>
+                        </SidebarMenu>
+                    }
+                >
+                    <SidebarMenu>
+                        <SidebarGroup title="Main">
+                            {item('Overview', House)}
+                            {item('Reports', BarChart3)}
+                        </SidebarGroup>
+                        <SidebarGroup title="Workspace">
+                            {FOLDERS.map((folder, i) => (
+                                <Tooltip title={folder.label} direction="right">
+
+                                    <SidebarItem
+                                        key={folder.label}
+                                        label={folder.label}
+                                        icon={<Folder />}
+                                        openIcon={<FolderOpen />}
+                                        defaultOpen={i === 0}
+                                    >
+                                        {folder.items.map((label) => item(label))}
+                                    </SidebarItem>
+                                </Tooltip>
+                            ))}
+                        </SidebarGroup>
+                    </SidebarMenu>
+                </Sidebar>
+
+                <main className="dash__main">
+                    <div className="dash__top">
+                        <SidebarTrigger aria-label="Toggle sidebar" />
+                        <h1>{page}</h1>
+                        <div className="dash__theme">
+                            <Button
+                                variant="secondary"
+                                monochrome
+                                onClick={() => setDark((d) => !d)}
+                                aria-label={dark ? 'Use light mode' : 'Use dark mode'}
+                            >
+                                {dark ? <Sun size={16} /> : <Moon size={16} />}
+                            </Button>
+                        </div>
+                    </div>
+
+                    {page !== 'Overview' ? (
+                        <Page key={page} name={page} />
+                    ) : (
+                        <div className="dash__grid">
+                            {STATS.map(({ data, color, ...stat }) => (
+                                <Card key={stat.title} className="card--stat" {...stat}>
+                                    <Chart
+                                        chartType="line"
+                                        series={[{ name: stat.title, color, data: points(data) }]}
+                                        showXAxis={false}
+                                        showYGrid={false}
+                                        showAxisLine={false}
+                                        showMarker={false}
+                                    />
+                                </Card>
+                            ))}
+
+                            <Card className="card--wide" title="Revenue" value="$761K" unit="this year" Icon={DollarSign}>
+                                <Chart
+                                    chartType="area"
+                                    series={REVENUE}
+                                    brush
+                                    showMarker
+                                    showCursor
+                                    showXAxis
+                                    showYAxis
+                                    showXGrid
+                                    showYGrid
+                                    showAxisLine
+                                />
+                            </Card>
+
+                            <Card className="card--side" title="Traffic" value={VISITS.toLocaleString('en-US')} unit="visits" Icon={BarChart3}>
+                                <Chart chartType="radial" series={TRAFFIC} centerLabel="visits" />
+                                <ul className="legend">
+                                    {SOURCES.map(({ name, color, value }) => (
+                                        <li key={name}>
+                                            <i style={{ background: color }} />
+                                            <span>{name}</span>
+                                            <b>{value.toLocaleString('en-US')}</b>
+                                            <small>{((value / VISITS) * 100).toFixed(1)}%</small>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </Card>
+                        </div>
+                    )}
+                </main>
+            </div>
+        </SidebarProvider>
+    );
+}

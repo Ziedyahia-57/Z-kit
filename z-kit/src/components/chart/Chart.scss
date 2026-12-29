@@ -1349,3 +1349,51 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
         }
     }
 }
+
+
+// ---------- one timing for everything that moves when the data changes ----------
+// Matches the 300ms ease-out cubic tween that JS uses for lines / areas.
+$move: 0.3s cubic-bezier(0.215, 0.61, 0.355, 1);
+
+@media (prefers-reduced-motion: no-preference) {
+
+    // grid rows (and the zero line), y labels
+    .chart .chart__grid i {
+        transition: bottom $move, background-color 0.2s ease, opacity 0.2s ease;
+    }
+
+    .chart .chart__yaxis small {
+        transition: bottom $move, opacity 0.2s ease;
+    }
+
+    // x grid where CSS moves it (bar charts are animated by JS)
+    .chart .chart__gridx--glide i {
+        transition: left $move;
+    }
+
+    // data: bars and scatter dots
+    .chart .chart__bar {
+        transition: height $move, bottom $move, background-color 0.2s ease;
+    }
+
+    .chart .chart__dot {
+        transition: left $move, bottom $move, background-color 0.2s ease, transform 0.2s ease;
+    }
+
+    // x labels, for charts whose x positions are not already animated by JS
+    .chart.chart--scatter .chart__axis small,
+    .chart.chart--line .chart__axis small,
+    .chart.chart--area .chart__axis small,
+    .chart.chart--xneg .chart__axis small {
+        transition: left $move;
+    }
+
+    // negative x: bar columns and the y axis line move with the scale
+    .chart.chart--xneg .chart__col {
+        transition: left $move, width $move, transform 0.2s ease;
+    }
+
+    .chart.chart--xneg .chart__data::before {
+        transition: inset-inline-start $move, opacity 0.3s ease;
+    }
+}
