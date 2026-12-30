@@ -111,7 +111,7 @@ export const select = {
                         <GroupTitle>Fruits</GroupTitle>
                         <GroupItem mode="icon" shortcut="ctrl a">
                             <Disc color="red" />Apple</GroupItem>
-                        <GroupItem mode="icon" shortcut="ctrl o"><Disc color="orange" />Orange</GroupItem>
+                        <GroupItem mode="icon" shortcut="ctrl o" selected><Disc color="orange" />Orange</GroupItem>
                         <GroupItem mode="icon" shortcut="ctrl b"><Disc color="yellow" />Banana</GroupItem>
                     </DropdownGroup>
                     <DropdownGroup>
@@ -157,7 +157,7 @@ export const selectRTL = {
                         <GroupItem mode="icon" shortcut="ctrl a">
                             <Disc color="red" />تفاح
                         </GroupItem>
-                        <GroupItem mode="icon" shortcut="ctrl o">
+                        <GroupItem mode="icon" shortcut="ctrl o" selected>
                             <Disc color="orange" />برتقال
                         </GroupItem>
                         <GroupItem mode="icon" shortcut="ctrl b">

@@ -33,6 +33,52 @@ const getItemText = (item) =>
         .trim()
         .toLowerCase();
 
+const parseItemChildren = (children, mode) => {
+    let iconElement = null;
+    let submenuElement = null;
+    let textContent = "";
+
+    React.Children.forEach(children, (child) => {
+        if (typeof child === "string") {
+            textContent += child;
+        } else if (!React.isValidElement(child)) {
+            return;
+        } else if (child.type === Dropdown) {
+            submenuElement = child;
+        } else if (
+            child.type === Disc ||
+            child.type === "svg" ||
+            child.type?.name === "Svg" ||
+            child.props.className === "disc" ||
+            (child.props.viewBox && child.props.xmlns) ||
+            (mode === "icon" && !iconElement) // Lucide, react-icons, etc.
+        ) {
+            iconElement = child;
+        }
+    });
+
+    const text = textContent.trim();
+    const displayNode = (
+        <>
+            {iconElement}
+            {text && <span className="item-label">{text}</span>}
+        </>
+    );
+
+    return { iconElement, submenuElement, text, displayNode };
+};
+
+// Like HTML: if several items are marked selected, the last one wins
+const findSelectedItem = (children) => {
+    let found = null;
+    React.Children.forEach(children, (child) => {
+        if (!React.isValidElement(child)) return;
+        if (child.type === GroupItem && child.props.selected) found = child;
+        found = findSelectedItem(child.props.children) ?? found;
+    });
+    return found;
+};
+
 export const Dropdown = ({ children, search, searchPlaceholder = "Search...", maxHeight, contextMenu }) => {
     const [query, setQuery] = useState("");
     const [isHovered, setIsHovered] = useState(false);
@@ -229,7 +275,7 @@ export const GroupItem = ({
     soundVolume = 1,
 }) => {
     const { matchingTexts } = useContext(DropdownSearchContext);
-    const { onSelect } = useContext(DropdownWrapperContext);
+    const { onSelect, selectedText } = useContext(DropdownWrapperContext);
 
     const itemId = useRef(Math.random().toString(36).slice(2)).current;
     const { activeItem, setActiveItem } = useContext(DropdownSubmenuContext);
@@ -247,45 +293,9 @@ export const GroupItem = ({
     const coneFrozenRef = useRef(false);
     const animationTimerRef = useRef(null);
 
-    let submenuElement = null;
-    let iconElement = null;
-    let textContent = "";
-    const restChildren = [];
-
-    React.Children.forEach(children, (child) => {
-        if (React.isValidElement(child)) {
-            if (child.type === Dropdown) {
-                submenuElement = child;
-            } else if (child.type === Disc || child.props?.className === "disc") {
-                iconElement = child;
-            } else if (child.type && typeof child.type === 'string' && child.type.toLowerCase() === 'svg') {
-                iconElement = child;
-            } else if (child.type && typeof child.type === 'function' && child.type.name === 'Svg') {
-                iconElement = child;
-            } else if (child.props?.viewBox && child.props?.xmlns) {
-                iconElement = child;
-            } else if (mode === 'icon' && !iconElement) {
-                // Icon components, e.g. from Lucide or react-icons
-                iconElement = child;
-            } else {
-                restChildren.push(child);
-            }
-        } else if (typeof child === "string") {
-            textContent += child;
-        } else {
-            restChildren.push(child);
-        }
-    });
-
-    const text = textContent.trim();
+    const { iconElement, submenuElement, text, displayNode } = parseItemChildren(children, mode);
     const hasSubmenu = !!submenuElement;
-
-    const displayNode = (
-        <>
-            {iconElement}
-            {text && <span className="item-label">{text}</span>}
-        </>
-    );
+    const isSelected = !hasSubmenu && text === selectedText;
 
     useEffect(() => {
         groupItemRegistry.set(itemId, {
@@ -526,7 +536,7 @@ export const GroupItem = ({
         <>
             <div
                 ref={itemRef}
-                className={`group-item${hasSubmenu ? " has-submenu" : ""}${danger ? " danger" : ""}`}
+                className={`group-item${hasSubmenu ? " has-submenu" : ""}${danger ? " danger" : ""}${isSelected ? " selected" : ""}`}
                 tabIndex={0}
                 onClick={(e) => {
                     if (!e.currentTarget.contains(e.target)) return;
@@ -604,6 +614,7 @@ export const DropdownWrapper = ({ children, offset = 4, value, onValueChange }) 
     const setValueRef = useRef(null);
     const isOpenRef = useRef(false);
     const insidePointerRef = useRef(null);
+    const defaultAppliedRef = useRef(false);
 
     isOpenRef.current = isOpen;
 
@@ -617,6 +628,13 @@ export const DropdownWrapper = ({ children, offset = 4, value, onValueChange }) 
         else if (child.type === Dropdown) dropdownChild = child;
         else otherChildren.push(child);
     });
+
+    // Text of the current item, used to style it in the menu
+    const [picked, setPicked] = useState(() => {
+        const item = findSelectedItem(dropdownChild?.props.children);
+        return item ? parseItemChildren(item.props.children, item.props.mode).text : null;
+    });
+    const selectedText = value ?? picked;
 
     // Unless it's a context menu, the dropdown follows the trigger's width
     // through CSS anchor positioning (see Dropdown.scss).
@@ -732,19 +750,33 @@ export const DropdownWrapper = ({ children, offset = 4, value, onValueChange }) 
         rawText ? <span className="item-label">{rawText}</span> : null;
 
     const onSelect = (displayNode, rawText) => {
+        defaultAppliedRef.current = true; // a user's pick is never overwritten
         setValueRef.current?.(displayNode, rawText);
+        if (setValueRef.current) setPicked(rawText); // only menus that drive a Select
         onValueChange?.(rawText); // tell the controlling parent what was picked
         close();
     };
 
     const registerSetValue = (fn) => {
         setValueRef.current = fn;
+        if (!fn) return;
+
         // Push the current controlled value in immediately on registration,
         // so Select shows the right thing on first mount, not just after
         // the next value change.
-        if (fn && value !== undefined) {
+        if (value !== undefined) {
             fn(buildDisplayNode(value), value);
+            return;
         }
+
+        // Uncontrolled: apply <GroupItem selected> once
+        if (defaultAppliedRef.current) return;
+        const item = findSelectedItem(dropdownChild?.props.children);
+        if (!item) return;
+
+        const { displayNode, text } = parseItemChildren(item.props.children, item.props.mode);
+        defaultAppliedRef.current = true;
+        fn(displayNode, text);
     };
 
     // Whenever the controlled `value` prop changes from OUTSIDE (e.g.
@@ -780,7 +812,7 @@ export const DropdownWrapper = ({ children, offset = 4, value, onValueChange }) 
     useEffect(() => () => { if (closeTimerRef.current) clearTimeout(closeTimerRef.current); }, []);
 
     return (
-        <DropdownWrapperContext.Provider value={{ isOpen, toggle, triggerRef, onSelect, registerSetValue }}>
+        <DropdownWrapperContext.Provider value={{ isOpen, toggle, triggerRef, onSelect, registerSetValue, selectedText }}>
             {triggerChild}
             {otherChildren}
             {dropdownChild &&

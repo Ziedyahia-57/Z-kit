@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useContext } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, useContext } from 'react';
 import "./Select.scss";
 import { motion, useAnimation } from "motion/react";
 import { soundManager } from '../../utils/soundUtils';
@@ -100,7 +100,8 @@ export const Select = React.forwardRef(function Select(
     };
 
     // Equivalent of componentDidMount/componentWillUnmount registerSetValue calls.
-    useEffect(() => {
+    // Layout effect so a <GroupItem selected> default shows before first paint.
+    useLayoutEffect(() => {
         context?.registerSetValue?.(setValue);
         return () => context?.registerSetValue?.(null);
         // eslint-disable-next-line react-hooks/exhaustive-deps

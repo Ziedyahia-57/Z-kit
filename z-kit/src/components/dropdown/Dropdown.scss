@@ -57,10 +57,20 @@
 
             &:hover {
                 background: var(--gray-50);
+            }
 
-                .item-label {
-                    font-variation-settings: "wght" 375, "opsz" 16;
-                    letter-spacing: -0.1px;
+            &.selected {
+                background: var(--gray-50);
+            }
+
+
+            &.selected .item-label {
+                font-variation-settings: "wght" 375, "opsz" 16;
+                letter-spacing: -0.1px;
+                color: var(--gray-700);
+
+                body[data-dark="true"] & {
+                    color: var(--gray-300);
                 }
             }
 
@@ -68,7 +78,8 @@
                 background: var(--gray-950);
                 transition: background 0.2s ease, color 0.2s ease;
 
-                &:hover {
+                &:hover,
+                &.selected {
                     background: var(--gray-900);
                 }
             }
@@ -110,7 +121,8 @@
                     }
                 }
 
-                &:hover {
+                &:hover,
+                &.selected {
                     background: var(--red-50);
 
                     body[data-dark="true"] & {
@@ -133,12 +145,12 @@
                 display: flex;
                 align-items: center;
                 font-size: 1rem;
-                color: var(--gray-700);
+                color: var(--gray-500);
                 transition: color 0.2s ease;
                 text-transform: capitalize;
 
                 body[data-dark="true"] & {
-                    color: var(--gray-300);
+                    color: var(--gray-500);
                 }
 
                 &.danger {
