@@ -1,0 +1,286 @@
+@use '../tokens';
+
+.table {
+    --table-bg: var(--gray-25);
+    --table-text: var(--gray-900);
+    --table-muted: var(--gray-500);
+    --table-border: var(--gray-100);
+    --table-hover: var(--gray-50);
+    --table-selected: var(--primary-50);
+    --table-focus: var(--primary-500);
+
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    width: 100%;
+    min-width: 0;
+    max-height: 100%;
+    min-height: 0;
+    font-family: tokens.$font-family;
+    color: var(--table-text);
+
+    body[data-dark="true"] & {
+        --table-bg: var(--gray-950);
+        --table-text: var(--gray-100);
+        --table-muted: var(--gray-400);
+        --table-border: var(--gray-800);
+        --table-hover: var(--gray-900);
+        --table-selected: var(--primary-900);
+    }
+
+    // Scrolls both ways once the content outgrows the available space
+    &__scroll {
+        flex: 0 1 auto;
+        min-height: 0;
+        overflow: auto;
+        border: 1px solid var(--table-border);
+        border-radius: 0.5rem;
+        background: var(--table-bg);
+
+        &:focus-visible {
+            outline: 2px solid var(--table-focus);
+            outline-offset: 2px;
+        }
+    }
+
+    &__element {
+        width: 100%;
+        // `separate` keeps borders attached to sticky cells
+        border-collapse: separate;
+        border-spacing: 0;
+        font-size: 0.875rem;
+
+        th,
+        td {
+            height: 1.5rem;
+            padding: 0.5rem 1rem;
+            border-bottom: 1px solid var(--table-border);
+            background: var(--table-bg);
+            text-align: start;
+            vertical-align: middle;
+            white-space: nowrap;
+            transition: background-color 0.15s ease;
+        }
+
+        // Neutralise the global p/span styles inside cells
+        td span {
+            font-size: inherit;
+        }
+
+        thead th {
+            position: sticky;
+            top: 0;
+            z-index: 2;
+            height: 1.5rem;
+            font-weight: 500;
+            color: var(--table-muted);
+        }
+
+        tbody tr {
+            &:last-child td {
+                border-bottom: 0;
+            }
+
+            &:hover td {
+                background: var(--table-hover);
+            }
+
+            &[data-selected] td {
+                background: var(--table-selected);
+            }
+        }
+
+        .table__select {
+            position: sticky;
+            inset-inline-start: 0;
+            z-index: 1;
+            width: 1rem;
+            padding-inline-end: 0.25rem;
+        }
+
+        // Corner cell sits above both sticky directions
+        thead .table__select {
+            z-index: 3;
+        }
+
+        .table--start {
+            text-align: start;
+        }
+
+        .table--center {
+            text-align: center;
+        }
+
+        .table--end {
+            text-align: end;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .table__head--sortable {
+            cursor: pointer;
+            user-select: none;
+
+            &:hover,
+            &[aria-sort] {
+                color: var(--table-text);
+            }
+
+            &:hover {
+                background: var(--table-hover);
+            }
+        }
+
+        .table__empty {
+            height: 6rem;
+            text-align: center;
+            color: var(--table-muted);
+        }
+    }
+
+    &__sort {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        padding: 0.25rem 0;
+        border: 0;
+        border-radius: 0.25rem;
+        background: none;
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+
+        svg {
+            flex-shrink: 0;
+            opacity: 0.45;
+        }
+
+        &:focus-visible {
+            outline: 2px solid var(--table-focus);
+            outline-offset: 2px;
+        }
+    }
+
+    th[aria-sort] &__sort svg {
+        opacity: 1;
+    }
+
+    &__footer {
+        flex-shrink: 0;
+        font-size: 0.875rem;
+        color: var(--table-muted);
+    }
+
+    // Small status marker used by custom cell renderers
+    &__status {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+
+        &::before {
+            content: "";
+            width: 0.5rem;
+            height: 0.5rem;
+            border-radius: 50%;
+            background: var(--gray-400);
+        }
+
+        &[data-status="success"]::before {
+            background: var(--green-500);
+        }
+
+        &[data-status="processing"]::before {
+            background: var(--blue-500);
+        }
+
+        &[data-status="pending"]::before {
+            background: var(--orange-500);
+        }
+
+        &[data-status="failed"]::before {
+            background: var(--red-500);
+        }
+    }
+}
+
+// ---------- Drag and drop ----------
+.table {
+    &__content {
+        display: inline-block;
+        vertical-align: middle;
+        cursor: auto;
+        user-select: text;
+    }
+
+    th &__content {
+        user-select: none;
+    }
+
+    // Empty space can be held to drag
+    &__element [data-draggable] {
+        -webkit-touch-callout: none;
+
+        &:focus-visible {
+            outline: 2px solid var(--table-focus);
+            outline-offset: -2px;
+        }
+    }
+
+    &__element th[data-draggable],
+    &__element tr[data-draggable] td {
+        cursor: grab;
+        user-select: none;
+    }
+
+    &[data-reordering] &__element {
+
+        th,
+        td {
+            transition: transform 0.2s ease, background-color 0.15s ease, box-shadow 0.2s ease;
+        }
+
+        td:not(.table__select) {
+            position: relative;
+        }
+
+        thead th {
+            z-index: 4;
+        }
+
+        thead .table__select {
+            z-index: 6;
+        }
+
+        // The dragged row or column floats above its neighbours
+        th[data-lifted],
+        td[data-lifted] {
+            z-index: 2;
+            background: var(--table-hover);
+        }
+
+        th[data-lifted] {
+            z-index: 5;
+        }
+    }
+
+    &[data-reordering="column"] &__element td.table__select {
+        z-index: 3;
+    }
+
+    // Follow the pointer directly; animate only once dropped
+    &[data-reordering]:not([data-dropping]) &__element [data-lifted] {
+        transition: background-color 0.15s ease;
+    }
+
+    &[data-reordering] * {
+        cursor: grabbing !important;
+        user-select: none !important;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+    .table .table__element th,
+    .table .table__element td {
+        transition: none !important;
+    }
+}

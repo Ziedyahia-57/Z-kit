@@ -247,7 +247,8 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
 
         i {
             --dash: 8px;
-            --gap: 6px;
+            // --gap: 6px;
+            --gap: 0px;
 
             position: absolute;
             left: 0;
@@ -273,7 +274,8 @@ $series-colors: "blue", "red", "pink", "orange", "lightblue", "green", "lime", "
 
         i {
             --dash: 8px;
-            --gap: 6px;
+            // --gap: 6px;
+            --gap: 0px;
 
             position: absolute;
             top: 0;
