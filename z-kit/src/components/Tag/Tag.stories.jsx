@@ -1,7 +1,44 @@
-import { Tag } from "./Tag";
-import { useEffect } from "react";
 
-// Decorator that responds to a darkMode arg
+import React, { useEffect } from "react";
+import {
+    Check,
+    Clock,
+    PieChart,
+    Plus,
+    Star,
+    X,
+    AlertTriangle,
+    Info,
+    Heart,
+} from "lucide-react";
+import { Tag } from "./Tag";
+
+const tagVariants = [
+    { color: "gray", label: "Neutral", icon: Clock },
+    { color: "red", label: "Error", icon: X },
+    { color: "orange", label: "Warning", icon: AlertTriangle },
+    { color: "yellow", label: "Pending", icon: Clock },
+    { color: "lime", label: "In Progress", icon: Plus },
+    { color: "green", label: "Success", icon: Check },
+    { color: "lightBlue", label: "Analytics", icon: PieChart },
+    { color: "blue", label: "Information", icon: Info },
+    { color: "purple", label: "Featured", icon: Star },
+    { color: "pink", label: "Favorite", icon: Heart },
+];
+
+const tagVariantsRTL = [
+    { color: "gray", label: "محايد", icon: Clock },
+    { color: "red", label: "خطأ", icon: X },
+    { color: "orange", label: "تحذير", icon: AlertTriangle },
+    { color: "yellow", label: "قيد الانتظار", icon: Clock },
+    { color: "lime", label: "قيد التنفيذ", icon: Plus },
+    { color: "green", label: "ناجح", icon: Check },
+    { color: "lightBlue", label: "تحليلات", icon: PieChart },
+    { color: "blue", label: "معلومات", icon: Info },
+    { color: "purple", label: "مميز", icon: Star },
+    { color: "pink", label: "مفضل", icon: Heart },
+];
+
 const withDarkModeControl = (Story, context) => {
     const { darkmode = false } = context.args;
 
@@ -25,12 +62,39 @@ const withDarkModeControl = (Story, context) => {
     return <Story />;
 };
 
-const withRTLControl = (Story, context) => {
-    const { rtl = false } = context.args;
+const withRTLControl = (Story, context) => (
+    <div
+        className={context.args.rtl ? "rtl" : ""}
+        dir={context.args.rtl ? "rtl" : "ltr"}
+    >
+        <Story />
+    </div>
+);
+
+const renderTags = ({ rtl, removable, onRemove, ...args }) => {
+    const variants = rtl ? tagVariantsRTL : tagVariants;
 
     return (
-        <div className={rtl ? "rtl" : ""}>
-            <Story />
+        <div
+            style={{
+                display: "flex",
+                flexWrap: "wrap",
+                gap: "12px",
+                alignItems: "center",
+            }}
+        >
+            {variants.map(({ color, label, icon: Icon }) => (
+                <Tag
+                    key={color}
+                    {...args}
+                    color={color}
+                    removable={removable}
+                    onRemove={onRemove}
+                >
+                    <Icon aria-hidden="true" stroke-width="1.3" />
+                    {label}
+                </Tag>
+            ))}
         </div>
     );
 };
@@ -40,119 +104,45 @@ const meta = {
     component: Tag,
     tags: ["autodocs"],
     decorators: [withDarkModeControl, withRTLControl],
+    render: renderTags,
     parameters: {
         docs: {
             description: {
-                story: "Tag UI Component",
+                component: "Tag UI Component",
             },
         },
     },
     argTypes: {
         darkmode: {
-            control: { type: "boolean" },
+            control: "boolean",
             name: "Dark Mode",
-            description: "Toggle dark mode theme",
-        },
-        label: {
-            control: "text",
-            name: "Label",
-            description: "Label of the tag",
-        },
-        tagType: {
-            control: "radio",
-            options: ["label", "label & icon"],
-            name: "Tag Type",
-            description: "Choose tag display mode",
-        },
-        icon: {
-            control: { type: "select" },
-            options: ["chart", "clock", "error", "star", "check", "plus"],
-            name: "Icon (when applicable)",
-            description: "Icon to display when tag type includes icon",
-            if: { arg: "tagType", neq: "label" },
         },
         removable: {
-            control: { type: "boolean" },
+            control: "boolean",
             name: "Removable",
-            description: "Defines whether the tag is removable",
         },
-        onClick: {
-            action: "clicked",
-            name: "onClick",
-            description: "Defines the action to be performed when the button is clicked",
+        onRemove: {
+            action: "removed",
         },
     },
 };
 
 export default meta;
 
-const colors = [
-    "gray",
-    "red",
-    "orange",
-    "yellow",
-    "lime",
-    "green",
-    "lightBlue",
-    "blue",
-    "purple",
-    "pink",
-];
-
 export const tag = {
+    name: "Tag",
     args: {
-        label: "Done",
-        tagType: "label & icon",
-        icon: "check",
         removable: false,
         darkmode: false,
+        rtl: false,
     },
-    render: (args) => (
-        <div
-            style={{
-                display: "flex",
-                flexWrap: "wrap",
-                gap: "12px",
-                alignItems: "center",
-            }}
-        >
-            {colors.map((color) => (
-                <Tag
-                    key={color}
-                    {...args}
-                    color={color}
-                />
-            ))}
-        </div>
-    ),
 };
 
 export const tagRTL = {
-    name: "Tag (rtl)",
+    name: "Tag (RTL)",
     args: {
-        label: "منجز",
-        tagType: "label & icon",
-        icon: "check",
         removable: false,
         darkmode: false,
         rtl: true,
     },
-    render: (args) => (
-        <div
-            style={{
-                display: "flex",
-                flexWrap: "wrap",
-                gap: "12px",
-                alignItems: "center",
-            }}
-        >
-            {colors.map((color) => (
-                <Tag
-                    key={color}
-                    {...args}
-                    color={color}
-                />
-            ))}
-        </div>
-    ),
 };

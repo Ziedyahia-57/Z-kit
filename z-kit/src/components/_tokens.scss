@@ -1,7 +1,11 @@
 @use 'sass:color';
-@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@100..900&display=swap');
 
-$font-family: 'Noto Sans Arabic', sans-serif;
+@import url('https://fonts.googleapis.com/css2?family=Almarai:wght@300;400;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Rubik:ital,wght@0,300..900;1,300..900&display=swap');
+
+
+$font-family: 'almarai', sans-serif;
+$font-family: 'rubik', sans-serif;
 
 //primary color
 $primary-color: #0667F9;

@@ -102,7 +102,7 @@ function StatusTag({ status }) {
             icon: CheckCircle2,
         },
         Low: {
-            color: 'red',
+            color: 'orange',
             icon: AlertTriangle,
         },
         Out: {
@@ -225,7 +225,7 @@ const MONTHS = ['Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const series = (name, values) => [
     {
         name,
-        color: 'red',
+        color: 'blue',
         data: values.map((y, i) => ({
             x: MONTHS[i],
             y,

@@ -1,167 +1,71 @@
-import React from "react";
+import React from 'react';
+import PropTypes from 'prop-types';
+import { X } from 'lucide-react';
 import './Tag.scss';
-import PropTypes from "prop-types";
 import { soundManager } from '../../utils/soundUtils';
 import clickSoundFile from '../../assets/sounds/click.mp3';
 
 soundManager.loadSound('click', clickSoundFile, 1);
 
 export const Tag = ({
-    color = "orange",
-    label = "Tag",
-    tagType = "label",
-    icon = "chart",
+    color = 'orange',
+    children,
     removable = false,
-    onClick,
     onRemove,
+    onClick,
+    removeLabel = 'Remove tag',
     enableSound = true,
+    className = '',
+    ...props
 }) => {
-    // Automatically show the icon when one is explicitly provided.
-    const showIcon = tagType === 'label & icon' || icon != null;
+    const playClick = () => {
+        if (enableSound) soundManager.play('click', 1);
+    };
 
-    const renderIcon = () => {
-        if (!showIcon) return null;
-
-        const iconToRender = icon || 'chart';
-
-        if (typeof iconToRender === 'string') {
-            const iconMap = {
-                chart: (
-                    <svg viewBox="0 0 24 24">
-                        <path d="M21 12c.552 0 1.005-.449.95-.998a10 10 0 0 0-8.953-8.951c-.55-.055-.998.398-.998.95v8a1 1 0 0 0 1 1z" />
-                        <path d="M21.21 15.89A10 10 0 1 1 8 2.83" />
-                    </svg>
-                ),
-                clock: (
-                    <svg viewBox="0 0 24 24">
-                        <circle cx="12" cy="12" r="10" />
-                        <path d="M12 6v6l4 2" />
-                    </svg>
-                ),
-                star: (
-                    <svg viewBox="0 0 24 24">
-                        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-                    </svg>
-                ),
-                check: (
-                    <svg viewBox="0 0 24 24">
-                        <polyline points="20 6 9 17 4 12" />
-                    </svg>
-                ),
-                error: (
-                    <svg viewBox="0 0 24 24">
-                        <path d="M18 6 6 18" />
-                        <path d="m6 6 12 12" />
-                    </svg>
-                ),
-                plus: (
-                    <svg viewBox="0 0 24 24">
-                        <line x1="12" y1="5" x2="12" y2="19" />
-                        <line x1="5" y1="12" x2="19" y2="12" />
-                    </svg>
-                ),
-            };
-
-            const mappedIcon = iconMap[iconToRender] || iconMap.chart;
-
-            return React.cloneElement(mappedIcon, {
-                className: 'tag-icon',
-                'aria-hidden': true,
-            });
-        }
-
-        if (React.isValidElement(iconToRender)) {
-            return React.cloneElement(iconToRender, {
-                className: `tag-icon ${iconToRender.props.className || ''}`.trim(),
-                'aria-hidden': true,
-            });
-        }
-
-        return null;
+    const handleClick = (e) => {
+        if (!onClick) return;
+        playClick();
+        onClick(e);
     };
 
     const handleRemove = (e) => {
         e.stopPropagation();
-
-        if (enableSound) {
-            soundManager.play('click', 1);
-        }
-
+        playClick();
         onRemove?.(e);
     };
 
-    const handleClick = (e) => {
-        if (enableSound) {
-            soundManager.play('click', 1);
-        }
-
-        onClick?.(e);
-    };
+    const classes = ['tag', color, removable && 'removable', className]
+        .filter(Boolean)
+        .join(' ');
 
     return (
-        <div className={`tag ${color}`} onClick={handleClick}>
-            {showIcon && renderIcon()}
-
-            <small>{label}</small>
+        <span {...props} className={classes} onClick={handleClick}>
+            {children}
 
             {removable && (
-                <div
-                    className="close"
+                <button
+                    type="button"
+                    className="tag-remove"
                     onClick={handleRemove}
-                    role="button"
-                    tabIndex={0}
-                    aria-label="Remove tag"
-                    onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            handleRemove(e);
-                        }
-                    }}
+                    aria-label={removeLabel}
                 >
-                    <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        width="20"
-                        height="20"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
-                    >
-                        <path d="M18 6 6 18" />
-                        <path d="m6 6 12 12" />
-                    </svg>
-                </div>
+                    <X aria-hidden="true" stroke-width="1.3" />
+                </button>
             )}
-        </div>
+        </span>
     );
 };
 
 Tag.propTypes = {
     color: PropTypes.oneOf([
         'gray', 'red', 'orange', 'yellow', 'lime',
-        'green', 'lightBlue', 'blue', 'purple', 'pink'
+        'green', 'lightBlue', 'blue', 'purple', 'pink',
     ]),
-    label: PropTypes.string,
-    tagType: PropTypes.oneOf(['label', 'label & icon']),
-    icon: PropTypes.oneOfType([
-        PropTypes.string,
-        PropTypes.element,
-        PropTypes.node,
-    ]),
+    children: PropTypes.node.isRequired,
     removable: PropTypes.bool,
-    onClick: PropTypes.func,
     onRemove: PropTypes.func,
+    onClick: PropTypes.func,
+    removeLabel: PropTypes.string,
     enableSound: PropTypes.bool,
-};
-
-Tag.defaultProps = {
-    color: 'orange',
-    label: 'Tag',
-    tagType: 'label',
-    icon: null,
-    removable: false,
-    enableSound: true,
+    className: PropTypes.string,
 };

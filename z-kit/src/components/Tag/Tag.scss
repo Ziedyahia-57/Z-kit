@@ -16,59 +16,70 @@ $tag-colors: (
 
 .tag {
     display: inline-flex;
-    padding: 0px 6px;
-    border-radius: 8px;
-    gap: 4px;
-    line-height: 1.5;
     align-items: center;
-    cursor: pointer;
+    gap: 4px;
+    padding: 4px 6px;
+    border-radius: 8px;
+    line-height: 1.5;
+    font-size: 0.875rem;
     user-select: none;
-    transition: color 0.2s ease, background-color 0.2s ease, transform .2s cubic-bezier(0.55, 0.09, 0.68, 0.53);
-
-    &:active {
-        transform: scale(0.99);
-    }
-
-    .close {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-    }
 
     svg {
         width: 16px;
         height: 16px;
+        flex-shrink: 0;
     }
 
-    p {
-        margin: 0;
+    &.removable {
+        cursor: pointer;
+        transition: color 0.2s ease, background-color 0.2s ease,
+            transform 0.2s cubic-bezier(0.55, 0.09, 0.68, 0.53);
+
+        &:active {
+            transform: scale(0.99);
+        }
     }
 
-    // Apply styles for each color using loop
+    .tag-remove {
+        display: flex;
+        padding: 0;
+        border: 0;
+        border-radius: 4px;
+        background: none;
+        color: inherit;
+        cursor: pointer;
+
+        &:focus-visible {
+            outline: 2px solid currentColor;
+        }
+    }
+
     @each $color-name in $tag-colors {
         &.#{$color-name} {
             background-color: var(--#{$color-name}-100);
             color: var(--#{$color-name}-700);
+            box-shadow: inset 0 -1px 2px var(--#{$color-name}-50);
 
-            &:hover {
+            &.removable:hover {
                 background-color: var(--#{$color-name}-200);
                 color: var(--#{$color-name}-800);
+                box-shadow: inset 0 -1px 2px var(--#{$color-name}-100);
             }
-
         }
     }
 
-    // Dark mode styles
     body[data-dark="true"] & {
         @each $color-name in $tag-colors {
             &.#{$color-name} {
                 background-color: var(--#{$color-name}-900);
                 color: var(--#{$color-name}-300);
+                box-shadow: inset 0 -1px 2px var(--#{$color-name}-950);
 
-                &:hover {
+
+                &.removable:hover {
                     background-color: var(--#{$color-name}-800);
                     color: var(--#{$color-name}-200);
+                    box-shadow: inset 0 -1px 2px var(--#{$color-name}-900);
                 }
             }
         }

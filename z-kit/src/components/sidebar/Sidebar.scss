@@ -618,6 +618,8 @@ body[data-dark="true"] .sb {
 .sb__item--sub .sb__label,
 .sb__item--sub .sb__icon+.sb__label {
     margin-inline-start: 0;
+    height: 100%;
+    align-content: center;
 }
 
 /* ---------- resize handle ---------- */
@@ -683,6 +685,6 @@ body[data-dark="true"] .sb {
 }
 
 /* the tooltip wrapper is inline-block by default; rows need the full width */
-.sb__li > .tooltip {
+.sb__li>.tooltip {
     display: block;
 }
