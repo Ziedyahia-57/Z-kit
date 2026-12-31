@@ -34,7 +34,22 @@ const withRTLControl = (Story, context) => {
 
     return (
         <div className={rtl ? "rtl" : ""} style={{ width: "100%" }}>
-            <div>
+            <div
+                style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    boxSizing: "border-box",
+                    width: "100%",
+                    height: 400,
+                    minWidth: 240,
+                    minHeight: 120,
+                    maxWidth: "100%",
+                    padding: 8,
+                    borderRadius: 8,
+                    resize: "both",
+                    overflow: "hidden", // resize has no effect with overflow: visible
+                }}
+            >
                 <Story />
             </div>
         </div>
@@ -55,21 +70,18 @@ const currency = new Intl.NumberFormat("en-US", {
 // ---------------------------------------------------------------------------
 
 const payments = [
-    { id: "p1", status: "success", email: "ken99@example.com", amount: 316, date: "2026-11-02" },
+    { id: "p1", status: "failed", email: "ken99@example.com", amount: 316, date: "2026-11-02" },
     { id: "p2", status: "success", email: "abe45@example.com", amount: 242, date: "2026-10-18" },
     { id: "p3", status: "processing", email: "monserrat44@example.com", amount: 837, date: "2026-12-01" },
     { id: "p4", status: "failed", email: "carmella@example.com", amount: 721, date: "2026-09-27" },
-    { id: "p5", status: "pending", email: "silas22@example.com", amount: 874, date: "2026-12-14" },
+    { id: "p5", status: "failed", email: "silas22@example.com", amount: 874, date: "2026-12-14" },
     { id: "p6", status: "success", email: "olivia23@example.com", amount: 459, date: "2026-11-15" },
     { id: "p7", status: "pending", email: "nathan88@example.com", amount: 125, date: "2026-12-20" },
     { id: "p8", status: "failed", email: "emily77@example.com", amount: 693, date: "2026-10-09" },
     { id: "p9", status: "success", email: "james44@example.com", amount: 512, date: "2026-11-28" },
     { id: "p10", status: "processing", email: "sophia12@example.com", amount: 328, date: "2026-12-05" },
     { id: "p11", status: "success", email: "liam55@example.com", amount: 184, date: "2026-09-14" },
-    { id: "p12", status: "pending", email: "ava91@example.com", amount: 956, date: "2026-12-22" },
-    { id: "p13", status: "failed", email: "noah33@example.com", amount: 417, date: "2026-08-19" },
-    { id: "p14", status: "success", email: "isabella66@example.com", amount: 275, date: "2026-10-30" },
-    { id: "p15", status: "processing", email: "ethan21@example.com", amount: 748, date: "2026-12-11" }
+    { id: "p12", status: "pending", email: "ava91@example.com", amount: 956, date: "2026-12-22" }
 ];
 
 // ---------------------------------------------------------------------------
@@ -77,21 +89,18 @@ const payments = [
 // ---------------------------------------------------------------------------
 
 const arabicPayments = [
-    { id: "p1", status: "success", email: "ken99@example.com", amount: 316, date: "2026-11-02" },
+    { id: "p1", status: "failed", email: "ken99@example.com", amount: 316, date: "2026-11-02" },
     { id: "p2", status: "success", email: "abe45@example.com", amount: 242, date: "2026-10-18" },
     { id: "p3", status: "processing", email: "monserrat44@example.com", amount: 837, date: "2026-12-01" },
     { id: "p4", status: "failed", email: "carmella@example.com", amount: 721, date: "2026-09-27" },
-    { id: "p5", status: "pending", email: "silas22@example.com", amount: 874, date: "2026-12-14" },
+    { id: "p5", status: "failed", email: "silas22@example.com", amount: 874, date: "2026-12-14" },
     { id: "p6", status: "success", email: "olivia23@example.com", amount: 459, date: "2026-11-15" },
     { id: "p7", status: "pending", email: "nathan88@example.com", amount: 125, date: "2026-12-20" },
     { id: "p8", status: "failed", email: "emily77@example.com", amount: 693, date: "2026-10-09" },
     { id: "p9", status: "success", email: "james44@example.com", amount: 512, date: "2026-11-28" },
     { id: "p10", status: "processing", email: "sophia12@example.com", amount: 328, date: "2026-12-05" },
     { id: "p11", status: "success", email: "liam55@example.com", amount: 184, date: "2026-09-14" },
-    { id: "p12", status: "pending", email: "ava91@example.com", amount: 956, date: "2026-12-22" },
-    { id: "p13", status: "failed", email: "noah33@example.com", amount: 417, date: "2026-08-19" },
-    { id: "p14", status: "success", email: "isabella66@example.com", amount: 275, date: "2026-10-30" },
-    { id: "p15", status: "processing", email: "ethan21@example.com", amount: 748, date: "2026-12-11" },
+    { id: "p12", status: "pending", email: "ava91@example.com", amount: 956, date: "2026-12-22" }
 ];
 
 const arabicStatusLabels = {
@@ -170,12 +179,20 @@ export default {
         enableSound: true,
         darkmode: false,
         rtl: false,
+        reorderableRows: true,
+        reorderableColumns: true,
+        stickyTitles: true,
+        stickyData: true,
     },
     argTypes: {
         darkmode: { control: "boolean" },
         rtl: { control: "boolean" },
         onSelectionChange: { action: "selection changed" },
         onSortChange: { action: "sort changed" },
+        reorderableRows: { control: "boolean" },
+        reorderableColumns: { control: "boolean" },
+        stickyTitles: { control: "boolean" },
+        stickyData: { control: "boolean" },
     },
 };
 

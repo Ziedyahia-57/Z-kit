@@ -8,12 +8,17 @@
     --table-hover: var(--gray-50);
     --table-selected: var(--primary-50);
     --table-focus: var(--primary-500);
+    --table-lift-edge: var(--gray-200);
 
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
     width: 100%;
     min-width: 0;
+    // Height follows the content and is capped by the parent, then the body scrolls.
+    // align-self stops flex-row and grid parents from stretching a short table.
+    flex: 0 1 auto;
+    align-self: flex-start;
     max-height: 100%;
     min-height: 0;
     font-family: tokens.$font-family;
@@ -26,6 +31,7 @@
         --table-border: var(--gray-800);
         --table-hover: var(--gray-900);
         --table-selected: var(--primary-900);
+        --table-lift-edge: var(--gray-700);
     }
 
     // Scrolls both ways once the content outgrows the available space
@@ -40,6 +46,70 @@
         &:focus-visible {
             outline: 2px solid var(--table-focus);
             outline-offset: 2px;
+        }
+
+        // 8px gutter with a 4px thumb, leaving 2px between the thumb and the edge
+        &::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+
+        // The square where both scrollbars meet is white by default
+        &::-webkit-scrollbar-corner {
+            background: transparent;
+        }
+
+        &::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        // Stop both tracks short of the rounded corners
+        &::-webkit-scrollbar-track:vertical {
+            margin: 4px 0;
+        }
+
+        &::-webkit-scrollbar-track:horizontal {
+            margin: 0 4px;
+        }
+
+        &::-webkit-scrollbar-thumb {
+            border: 2px solid transparent;
+            border-radius: 8px;
+            background-color: transparent;
+            background-clip: padding-box;
+        }
+
+        &.is-hovered::-webkit-scrollbar-thumb {
+            background-color: var(--gray-200);
+        }
+
+        &.is-hovered::-webkit-scrollbar-thumb:hover {
+            background-color: var(--gray-300);
+        }
+
+        // Firefox has no ::-webkit-scrollbar. Guarded, because these standard
+        // properties would override the styles above in Chrome.
+        @supports not selector(::-webkit-scrollbar) {
+            scrollbar-width: thin;
+            scrollbar-color: transparent transparent;
+
+            &.is-hovered {
+                scrollbar-color: var(--gray-200) transparent;
+            }
+
+            body[data-dark="true"] &.is-hovered {
+                scrollbar-color: var(--gray-900) transparent;
+            }
+        }
+
+        body[data-dark="true"] & {
+            &.is-hovered::-webkit-scrollbar-thumb {
+                background-color: var(--gray-900);
+            }
+
+            &.is-hovered::-webkit-scrollbar-thumb:hover {
+                background-color: var(--gray-800);
+            }
         }
     }
 
@@ -212,10 +282,10 @@
     }
 
     th &__content {
+        cursor: inherit;
         user-select: none;
     }
 
-    // Empty space can be held to drag
     &__element [data-draggable] {
         -webkit-touch-callout: none;
 
@@ -225,9 +295,15 @@
         }
     }
 
-    &__element th[data-draggable],
+    // Rows are held by their empty space
     &__element tr[data-draggable] td {
         cursor: grab;
+        user-select: none;
+    }
+
+    // Headers look clickable; the grabbing cursor appears once a drag starts
+    &__element th[data-draggable] {
+        cursor: pointer;
         user-select: none;
     }
 
@@ -235,7 +311,7 @@
 
         th,
         td {
-            transition: transform 0.2s ease, background-color 0.15s ease, box-shadow 0.2s ease;
+            transition: transform 0.2s ease, translate 0.2s ease, background-color 0.15s ease, box-shadow 0.2s ease;
         }
 
         td:not(.table__select) {
@@ -250,7 +326,7 @@
             z-index: 6;
         }
 
-        // The dragged row or column floats above its neighbours
+        // Dragged rows or columns float above their neighbours
         th[data-lifted],
         td[data-lifted] {
             z-index: 2;
@@ -262,13 +338,22 @@
         }
     }
 
-    &[data-reordering="column"] &__element td.table__select {
-        z-index: 3;
+    &[data-reordering="column"] &__element {
+        td.table__select {
+            z-index: 3;
+        }
+
+        // Side edges make the lifted column read as one solid strip
+        [data-lifted] {
+            box-shadow:
+                inset 1px 0 0 var(--table-lift-edge),
+                inset -1px 0 0 var(--table-lift-edge);
+        }
     }
 
-    // Follow the pointer directly; animate only once dropped
+    // The block follows the pointer with no delay; only the gathering is animated
     &[data-reordering]:not([data-dropping]) &__element [data-lifted] {
-        transition: background-color 0.15s ease;
+        transition: translate 0.18s ease, background-color 0.15s ease, box-shadow 0.2s ease;
     }
 
     &[data-reordering] * {
@@ -277,7 +362,92 @@
     }
 }
 
+// ---------- Sticky values ----------
+// Each title and value stays in view until its own cell runs out of room
+.table {
+
+    &__value {
+        display: inline-flex;
+        align-items: center;
+        vertical-align: middle;
+    }
+
+    &[data-sticky-data] &__value,
+    &[data-sticky-titles] th &__content {
+        position: sticky;
+        inset-inline-start: calc(var(--table-select-width, 3rem) + 1rem);
+        inset-inline-end: 1rem;
+    }
+}
+
+// ---------- Copy ----------
+.table {
+
+    // Centred and end-aligned headers line up with the value, not the button
+    &__element th.table__head--copyable.table--center,
+    &__element th.table__head--copyable.table--end {
+        padding-inline-end: 2.75rem;
+    }
+
+    // Sits 0.5rem after the value; its space is always reserved, so nothing shifts
+    &__copy {
+        margin-inline-start: 0.5rem;
+        vertical-align: middle;
+        display: inline-grid;
+        place-items: center;
+        width: 1.25rem;
+        height: 1.25rem;
+        padding: 0;
+        border: 0;
+        border-radius: 0.25rem;
+        background: transparent;
+        color: var(--table-muted);
+        cursor: pointer;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.15s ease, color 0.15s ease;
+
+        &:hover {
+            color: var(--table-text);
+        }
+
+        &:focus-visible {
+            outline: 2px solid var(--table-focus);
+        }
+
+        // Stacked in one grid cell for the cross-fade
+        svg {
+            grid-area: 1 / 1;
+            transition: opacity 0.2s ease, transform 0.2s ease;
+        }
+    }
+
+    &__copy-done,
+    &__copy[data-copied] &__copy-icon {
+        opacity: 0;
+        transform: scale(0.6);
+    }
+
+    &__copy[data-copied] &__copy-done {
+        opacity: 1;
+        transform: scale(1);
+    }
+
+    &__element td:hover &__copy,
+    &__copy:focus-visible {
+        opacity: 1;
+        pointer-events: auto;
+    }
+
+    &[data-reordering] &__copy {
+        opacity: 0;
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
+
+    .table .table__copy,
+    .table .table__copy svg,
 
     .table .table__element th,
     .table .table__element td {

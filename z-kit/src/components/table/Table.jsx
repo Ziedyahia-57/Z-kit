@@ -3,12 +3,13 @@ import {
     DndContext,
     KeyboardSensor,
     MouseSensor,
+    PointerSensor,
     TouchSensor,
     useDraggable,
     useSensor,
     useSensors,
 } from "@dnd-kit/core";
-import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, Copy } from "lucide-react";
 import { Checkbox } from "../Checkbox/Checkbox";
 import "./Table.scss";
 
@@ -44,50 +45,83 @@ function applyOrder(items, order, getKey) {
     return [...items].sort((a, b) => rankOf(a) - rankOf(b));
 }
 
-function move(list, from, to) {
-    const next = [...list];
-    next.splice(to, 0, ...next.splice(from, 1));
-    return next;
-}
-
 const DROP_MS = 200;
 
 const sum = (list) => list.reduce((total, n) => total + n, 0);
 
-// Distance the dragged item travels to get from index `from` to index `to`
-const offsetFor = (sizes, from, to) =>
-    to > from ? sum(sizes.slice(from + 1, to + 1)) : -sum(sizes.slice(to, from));
+// Geometry of a drag. `group` (the moving indices) travels as one block,
+// and `slot` is where that block sits among the items left behind.
+function measure(sizes, group, from) {
+    const moving = new Set(group);
+    const starts = sizes.map((_, i) => sum(sizes.slice(0, i)));
+    const rest = sizes.map((_, i) => i).filter((i) => !moving.has(i));
+    const restStarts = [0];
+    rest.forEach((i) => restStarts.push(restStarts[restStarts.length - 1] + sizes[i]));
 
-// The dragged item takes a neighbour's place once it passes that neighbour's middle
-function targetIndex(sizes, from, offset) {
-    const step = offset > 0 ? 1 : -1;
-    let to = from;
-    let passed = 0;
-    for (let i = from + step; i >= 0 && i < sizes.length; i += step) {
-        if (Math.abs(offset) <= passed + sizes[i] / 2) break;
-        passed += sizes[i];
-        to = i;
-    }
-    return to;
+    const blockSize = sum(group.map((i) => sizes[i]));
+    // Where the block starts when gathered around the grabbed item
+    const home = starts[from] - sum(group.filter((i) => i < from).map((i) => sizes[i]));
+    const slot = rest.filter((i) => i < from).length;
+
+    return {
+        sizes, group, from, starts, rest, restStarts, blockSize, home, slot,
+        min: -home,
+        max: sum(sizes) - blockSize - home,
+    };
 }
 
-// Visual offset of the item at `index` while something of the same type is dragged
-function shiftFor(drag, type, index) {
-    if (!drag || drag.type !== type) return undefined;
-    const { from, to, sizes, offset, dir } = drag;
+// The block takes a neighbour's place once its leading edge passes that neighbour's middle
+const slotAt = ({ rest, restStarts, sizes, home }, offset) =>
+    rest.filter((i, j) => restStarts[j] + sizes[i] / 2 < home + offset).length;
 
-    let px = 0;
-    if (index === from) px = offset;
-    else if (index > from && index <= to) px = -sizes[from];
-    else if (index < from && index >= to) px = sizes[from];
+// Displacement in two parts: `follow` is applied instantly, `gather` is animated.
+// Every item in the block shares the same `follow`, so it moves as one piece.
+function shiftsFor(state) {
+    const { sizes, group, starts, rest, restStarts, blockSize, home, slot, offset, moved, dropping } = state;
+    const follow = sizes.map(() => 0);
+    const gather = sizes.map(() => 0);
+    if (!moved) return { follow, gather };
 
-    return type === "row" ? `translate3d(0, ${px}px, 0)` : `translate3d(${px * dir}px, 0, 0)`;
+    rest.forEach((i, j) => {
+        follow[i] = restStarts[j] + (j >= slot ? blockSize : 0) - starts[i];
+    });
+    const travel = dropping ? restStarts[slot] - home : offset;
+    let position = home;
+    group.forEach((i) => {
+        follow[i] = travel;
+        gather[i] = position - starts[i];
+        position += sizes[i];
+    });
+    return { follow, gather };
 }
 
-// Only a press on a row's or header's empty space starts a drag, never on its content
-const isEmptySpace = (e) => ["TR", "TD", "TH"].includes(e.target.tagName);
+function styleFor(drag, type, index) {
+    if (drag?.type !== type) return undefined;
+    const follow = drag.follow[index];
+    const gather = drag.gather[index];
+    return type === "row"
+        ? { transform: `translate3d(0, ${follow}px, 0)`, translate: `0 ${gather}px` }
+        : { transform: `translate3d(${follow * drag.dir}px, 0, 0)` };
+}
 
-function useHoldToDrag(type, key, enabled) {
+const liftFor = (drag, type, index) =>
+    (drag?.type === type && drag.group.includes(index)) || undefined;
+
+// Rows only react to presses on their empty space, never on their content
+const isEmptySpace = (e) => ["TR", "TD"].includes(e.target.tagName);
+
+// Columns use pointer events so they can have their own activation rule:
+// a mouse press sorts on release, and only becomes a drag once it moves.
+class ColumnMouseSensor extends PointerSensor {
+    static activators = [
+        {
+            eventName: "onPointerDown",
+            handler: ({ nativeEvent: e }) => e.pointerType === "mouse" && e.button === 0,
+        },
+    ];
+}
+
+function useReorder(type, key, enabled) {
     const { setNodeRef, listeners, attributes } = useDraggable({
         id: `${type}:${key}`,
         data: { type, key },
@@ -96,39 +130,84 @@ function useHoldToDrag(type, key, enabled) {
 
     if (!enabled) return { ref: setNodeRef };
 
-    const onPress = (name) => (e) => {
-        if (!isEmptySpace(e)) return;
-        listeners[name]?.(e);
-        if (name === "onMouseDown") e.preventDefault(); // no text selection while holding
-    };
+    const handlers =
+        type === "column"
+            ? {
+                onPointerDown: listeners.onPointerDown,
+                onTouchStart: listeners.onTouchStart,
+            }
+            : {
+                onMouseDown: (e) => {
+                    if (!isEmptySpace(e)) return;
+                    listeners.onMouseDown?.(e);
+                    e.preventDefault(); // no text selection while holding
+                },
+                onTouchStart: (e) => {
+                    if (isEmptySpace(e)) listeners.onTouchStart?.(e);
+                },
+            };
 
     return {
         ref: setNodeRef,
         tabIndex: 0,
         "aria-describedby": attributes["aria-describedby"],
         "data-draggable": true,
-        onMouseDown: onPress("onMouseDown"),
-        onTouchStart: onPress("onTouchStart"),
+        ...handlers,
         onKeyDown: (e) => {
             if (e.target === e.currentTarget) listeners.onKeyDown?.(e);
         },
     };
 }
 
-function HeadCell({ column, direction, onSort, reorderable, transform, lifted }) {
-    const dragProps = useHoldToDrag("column", column.key, reorderable);
+function CopyButton({ column, row }) {
+    const [copied, setCopied] = useState(false);
+    const timer = useRef(null);
+    useEffect(() => () => clearTimeout(timer.current), []);
+
+    const copy = async (e) => {
+        // Copies what the cell shows, unless the column supplies its own value
+        const text = column.copyValue
+            ? String(column.copyValue(row[column.key], row))
+            : e.currentTarget.parentElement.querySelector(".table__content").textContent.trim();
+        try {
+            await navigator.clipboard.writeText(text);
+        } catch {
+            return; // clipboard blocked: don't claim it was copied
+        }
+        setCopied(true);
+        clearTimeout(timer.current);
+        timer.current = setTimeout(() => setCopied(false), 1200);
+    };
+
+    return (
+        <button
+            type="button"
+            className="table__copy"
+            data-copied={copied || undefined}
+            aria-label={copied ? "Copied" : "Copy cell"}
+            onClick={copy}
+        >
+            {/* Both icons stay mounted so they can cross-fade */}
+            <Copy className="table__copy-icon" size={13} aria-hidden="true" />
+            <Check className="table__copy-done" size={13} aria-hidden="true" />
+        </button>
+    );
+}
+
+function HeadCell({ column, direction, onSort, reorderable, dragStyle, lifted }) {
+    const dragProps = useReorder("column", column.key, reorderable);
     const sortable = column.sortable !== false;
-    const Icon = direction === "asc" ? ArrowUp : direction === "desc" ? ArrowDown : ArrowUpDown;
+    const Icon = direction === "asc" ? ArrowUp : direction === "desc" && ArrowDown;
 
     return (
         <th
             {...dragProps}
             scope="col"
-            className={`table__head table--${column.align ?? "start"}${sortable ? " table__head--sortable" : ""}`}
-            style={{ width: column.width, transform }}
+            className={`table__head table--${column.align ?? "start"}${sortable ? " table__head--sortable" : ""}${column.copyable !== false ? " table__head--copyable" : ""}`}
+            style={{ width: column.width, ...dragStyle }}
             aria-sort={direction ? `${direction}ending` : undefined}
             data-column-key={column.key}
-            data-lifted={lifted || undefined}
+            data-lifted={lifted}
             onClick={sortable ? () => onSort(column.key) : undefined}
         >
             <span className="table__content">
@@ -136,7 +215,7 @@ function HeadCell({ column, direction, onSort, reorderable, transform, lifted })
                     // Click bubbles to the <th>; the button adds keyboard support.
                     <button type="button" className="table__sort">
                         {column.header}
-                        <Icon size={14} aria-hidden="true" />
+                        {Icon && <Icon size={14} aria-hidden="true" />}
                     </button>
                 ) : (
                     column.header
@@ -147,22 +226,42 @@ function HeadCell({ column, direction, onSort, reorderable, transform, lifted })
 }
 
 function Row({ id, row, index, columns, selected, onSelect, reorderable, drag, enableSound }) {
-    const dragProps = useHoldToDrag("row", id, reorderable);
-    const rowTransform = shiftFor(drag, "row", index);
-    const rowLifted = drag?.type === "row" && drag.key === id;
+    const dragProps = useReorder("row", id, reorderable);
+    const rowStyle = styleFor(drag, "row", index);
+    const rowLift = liftFor(drag, "row", index);
+    // The checkbox change event doesn't report modifier keys, so note them on the way in
+    const keysRef = useRef({});
+    const modifiers = (e) => ({ shift: e.shiftKey, additive: e.ctrlKey || e.metaKey });
+    const trackKeys = (e) => {
+        keysRef.current = modifiers(e);
+    };
 
     return (
-        <tr {...dragProps} data-selected={selected || undefined}>
+        <tr
+            {...dragProps}
+            data-selected={selected || undefined}
+            onMouseDownCapture={(e) => {
+                if (e.shiftKey) e.preventDefault(); // Shift-click shouldn't highlight text
+            }}
+            onClick={(e) => {
+                if (e.shiftKey && isEmptySpace(e)) onSelect(id, true, modifiers(e));
+            }}
+        >
             <td
                 className="table__select"
-                style={{ transform: rowTransform }}
-                data-lifted={rowLifted || undefined}
+                style={rowStyle}
+                data-lifted={rowLift}
+                onPointerDownCapture={trackKeys}
+                onKeyDownCapture={trackKeys}
             >
                 <span className="table__content">
                     <Checkbox
                         aria-label={`Select row ${id}`}
                         checked={selected}
-                        onCheckedChange={(checked) => onSelect(id, checked)}
+                        onCheckedChange={(checked) => {
+                            onSelect(id, checked, keysRef.current);
+                            keysRef.current = {};
+                        }}
                         enableSound={enableSound}
                     />
                 </span>
@@ -171,13 +270,14 @@ function Row({ id, row, index, columns, selected, onSelect, reorderable, drag, e
                 <td
                     key={column.key}
                     className={`table--${column.align ?? "start"}`}
-                    style={{ transform: rowTransform ?? shiftFor(drag, "column", columnIndex) }}
-                    data-lifted={
-                        rowLifted || (drag?.type === "column" && drag.key === column.key) || undefined
-                    }
+                    style={rowStyle ?? styleFor(drag, "column", columnIndex)}
+                    data-lifted={rowLift ?? liftFor(drag, "column", columnIndex)}
                 >
-                    <span className="table__content">
-                        {column.render ? column.render(row[column.key], row) : row[column.key]}
+                    <span className="table__value">
+                        <span className="table__content">
+                            {column.render ? column.render(row[column.key], row) : row[column.key]}
+                        </span>
+                        {column.copyable !== false && <CopyButton column={column} row={row} />}
                     </span>
                 </td>
             ))}
@@ -187,7 +287,8 @@ function Row({ id, row, index, columns, selected, onSelect, reorderable, drag, e
 
 /**
  * @param {object[]} columns  { key, header, sortable = true, align: "start" | "center" | "end",
- *                              width, render(value, row), sortValue(row) }
+ *                              width, render(value, row), sortValue(row),
+ *                              copyable = true, copyValue(value, row) }
  * @param {object[]} data
  * @param {(row) => string|number} [getRowId]  Must be unique and stable.
  * @param {Array}    [selectedIds] / [defaultSelectedIds] / [onSelectionChange]
@@ -195,7 +296,10 @@ function Row({ id, row, index, columns, selected, onSelect, reorderable, drag, e
  * @param {Array}    [rowOrder] / [defaultRowOrder] / [onRowOrderChange]        row ids
  * @param {string[]} [columnOrder] / [defaultColumnOrder] / [onColumnOrderChange]  column keys
  * @param {boolean}  [reorderableRows=true] / [reorderableColumns=true]
- * @param {number|string} [maxHeight]  Otherwise the table fills at most its parent's height.
+ * @param {boolean}  [stickyTitles=true]  Titles stay in view while their column scrolls sideways.
+ * @param {boolean}  [stickyData=true]    Same for cell values.
+ *
+ * Shift-click selects a range. Dragging a selected row moves every selected row.
  */
 export function Table({
     columns,
@@ -215,7 +319,8 @@ export function Table({
     onColumnOrderChange,
     reorderableRows = true,
     reorderableColumns = true,
-    maxHeight,
+    stickyTitles = true,
+    stickyData = true,
     emptyMessage = "No results.",
     enableSound = true,
     className = "",
@@ -234,15 +339,30 @@ export function Table({
     const [drag, setDragState] = useState(null);
     const dragRef = useRef(null);
     const setDrag = (next) => {
-        dragRef.current = next;
-        setDragState(next);
+        const value = next && { ...next, ...shiftsFor(next) };
+        dragRef.current = value;
+        setDragState(value);
     };
 
+    const [isHovered, setIsHovered] = useState(false);
+    const anchorRef = useRef(null); // last row clicked, the start of a Shift range
     const rootRef = useRef(null);
     const dropTimer = useRef(null);
     useEffect(() => () => clearTimeout(dropTimer.current), []);
 
-    // Arrow keys move one whole row or column at a time
+    // Sticky values stop just after the checkbox column, so publish its width to the CSS
+    useEffect(() => {
+        const root = rootRef.current;
+        const cell = root.querySelector("thead .table__select");
+        const update = () =>
+            root.style.setProperty("--table-select-width", `${cell.getBoundingClientRect().width}px`);
+        update();
+        const observer = new ResizeObserver(update);
+        observer.observe(cell);
+        return () => observer.disconnect();
+    }, []);
+
+    // Arrow keys move one whole slot at a time
     const keyboardCoordinates = (event, { currentCoordinates }) => {
         const state = dragRef.current;
         if (!state) return undefined;
@@ -254,10 +374,10 @@ export function Table({
         if (event.code !== forward && event.code !== backward) return undefined;
         event.preventDefault();
 
-        const next = state.to + (event.code === forward ? 1 : -1);
-        if (next < 0 || next >= state.sizes.length) return currentCoordinates;
+        const next = state.slot + (event.code === forward ? 1 : -1);
+        if (next < 0 || next > state.rest.length) return currentCoordinates;
 
-        const delta = offsetFor(state.sizes, state.from, next) - state.offset;
+        const delta = state.restStarts[next] - state.home - state.offset;
         return state.type === "row"
             ? { ...currentCoordinates, y: currentCoordinates.y + delta }
             : { ...currentCoordinates, x: currentCoordinates.x + delta * state.dir };
@@ -265,6 +385,7 @@ export function Table({
 
     const sensors = useSensors(
         useSensor(MouseSensor, { activationConstraint: { delay: 180, tolerance: 5 } }),
+        useSensor(ColumnMouseSensor, { activationConstraint: { distance: 6 } }),
         useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }),
         useSensor(KeyboardSensor, { coordinateGetter: keyboardCoordinates })
     );
@@ -302,10 +423,25 @@ export function Table({
         else setSort(null);
     };
 
-    const toggleRow = (id, checked) => {
-        const next = new Set(selected);
-        if (checked) next.add(id);
-        else next.delete(id);
+    // Windows-style: Shift selects from the anchor to the clicked row and drops the rest.
+    // The anchor stays put, so the range can grow or shrink. Ctrl/Cmd+Shift adds instead.
+    const toggleRow = (id, checked, { shift, additive } = {}) => {
+        let next = new Set(selected);
+
+        if (shift) {
+            const visible = sortedData.map(getRowId);
+            const anchor = Math.max(0, visible.indexOf(anchorRef.current)); // none yet: first row
+            const target = visible.indexOf(id);
+            anchorRef.current = visible[anchor];
+            if (!additive) next = new Set();
+            visible
+                .slice(Math.min(anchor, target), Math.max(anchor, target) + 1)
+                .forEach((key) => next.add(key));
+        } else {
+            anchorRef.current = id;
+            if (checked) next.add(id);
+            else next.delete(id);
+        }
         setSelection([...next]);
     };
 
@@ -325,15 +461,21 @@ export function Table({
         const root = rootRef.current;
         const nodes = root.querySelectorAll(type === "row" ? "tbody tr" : "th[data-column-key]");
         const side = type === "row" ? "height" : "width";
-        const from = keysFor(type).indexOf(key);
+        const keys = keysFor(type);
+        const from = keys.indexOf(key);
+        // Grabbing a selected row takes the whole selection with it
+        const group =
+            type === "row" && selected.has(key)
+                ? keys.flatMap((k, i) => (selected.has(k) ? [i] : []))
+                : [from];
+        const sizes = [...nodes].map((node) => node.getBoundingClientRect()[side]);
 
         setDrag({
+            ...measure(sizes, group, from),
             type,
             key,
-            from,
-            to: from,
             offset: 0,
-            sizes: [...nodes].map((node) => node.getBoundingClientRect()[side]),
+            moved: false,
             dir: getComputedStyle(root).direction === "rtl" ? -1 : 1,
         });
     };
@@ -342,14 +484,12 @@ export function Table({
         const state = dragRef.current;
         if (!state || state.dropping) return;
 
-        const { type, sizes, from, dir } = state;
-        const raw = type === "row" ? delta.y : delta.x * dir;
-        // Keep the dragged item inside the table
-        const min = offsetFor(sizes, from, 0);
-        const max = offsetFor(sizes, from, sizes.length - 1);
-        const offset = Math.min(max, Math.max(min, raw));
+        const raw = state.type === "row" ? delta.y : delta.x * state.dir;
+        // Keep the dragged block inside the table
+        const offset = Math.min(state.max, Math.max(state.min, raw));
+        const moved = state.moved || Math.abs(raw) > 2;
 
-        setDrag({ ...state, offset, to: targetIndex(sizes, from, offset) });
+        setDrag({ ...state, offset, moved, slot: moved ? slotAt(state, offset) : state.slot });
     };
 
     // Glide into the final slot first, then commit the new order
@@ -357,17 +497,21 @@ export function Table({
         const state = dragRef.current;
         if (!state || state.dropping) return;
 
-        const { type, sizes, from } = state;
-        const to = cancelled ? from : state.to;
+        const { type, rest, group } = state;
+        const moved = state.moved && !cancelled;
         const keys = keysFor(type);
-        setDrag({ ...state, to, offset: offsetFor(sizes, from, to), dropping: true });
+        setDrag({ ...state, moved, dropping: true });
 
         dropTimer.current = setTimeout(() => {
             dropTimer.current = null;
             setDrag(null);
-            if (to === from) return;
+            if (!moved) return;
 
-            const next = move(keys, from, to);
+            const next = [...rest.slice(0, state.slot), ...group, ...rest.slice(state.slot)].map(
+                (i) => keys[i]
+            );
+            if (next.every((key, i) => key === keys[i])) return;
+
             if (type === "column") {
                 setColumnOrder(next);
             } else {
@@ -378,80 +522,95 @@ export function Table({
         }, DROP_MS);
     };
 
+    const movingCount = drag?.type === "row" ? drag.group.length : 0;
+
     return (
         <DndContext
             sensors={sensors}
+            // The header is sticky at the top, so column drags must not scroll vertically
+            autoScroll={{ threshold: { x: 0.2, y: drag?.type === "column" ? 0 : 0.2 } }}
             onDragStart={handleDragStart}
             onDragMove={handleDragMove}
             onDragEnd={() => settle(false)}
             onDragCancel={() => settle(true)}
         >
-        <div className={`table${className ? ` ${className}` : ""}`} style={{ maxHeight }}
-            ref={rootRef}
-            data-reordering={drag?.type}
-            data-dropping={drag?.dropping || undefined}
-        >
-            <div className="table__scroll" role="region" aria-label={ariaLabel} tabIndex={0}>
-                <table className="table__element" aria-label={ariaLabel}>
-                    <thead>
-                        <tr>
-                            <th className="table__select" scope="col">
-                                <Checkbox
-                                    aria-label="Select all rows"
-                                    checked={allSelected}
-                                    indeterminate={someSelected}
-                                    onCheckedChange={toggleAll}
-                                    disabled={data.length === 0}
-                                    enableSound={enableSound}
-                                />
-                            </th>
-                            {orderedColumns.map((column, index) => (
-                                <HeadCell
-                                    key={column.key}
-                                    column={column}
-                                    direction={sort?.key === column.key ? sort.direction : null}
-                                    onSort={toggleSort}
-                                    reorderable={reorderableColumns}
-                                    transform={shiftFor(drag, "column", index)}
-                                    lifted={drag?.type === "column" && drag.key === column.key}
-                                />
-                            ))}
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {sortedData.length === 0 ? (
+            <div className={`table${className ? ` ${className}` : ""}`}
+                ref={rootRef}
+                data-reordering={drag?.type}
+                data-sticky-titles={stickyTitles || undefined}
+                data-sticky-data={stickyData || undefined}
+                data-dropping={drag?.dropping || undefined}
+            >
+                <div
+                    className={`table__scroll${isHovered ? " is-hovered" : ""}`}
+                    role="region"
+                    aria-label={ariaLabel}
+                    tabIndex={0}
+                    onMouseEnter={() => setIsHovered(true)}
+                    onMouseLeave={() => setIsHovered(false)}
+                >
+                    <table className="table__element" aria-label={ariaLabel}>
+                        <thead>
                             <tr>
-                                <td className="table__empty" colSpan={columns.length + 1}>
-                                    {emptyMessage}
-                                </td>
-                            </tr>
-                        ) : (
-                            sortedData.map((row, index) => {
-                                const id = getRowId(row);
-
-                                return (
-                                    <Row
-                                        key={id}
-                                        id={id}
-                                        row={row}
-                                        index={index}
-                                        columns={orderedColumns}
-                                        selected={selected.has(id)}
-                                        onSelect={toggleRow}
-                                        reorderable={reorderableRows}
-                                        drag={drag}
+                                <th className="table__select" scope="col">
+                                    <Checkbox
+                                        aria-label="Select all rows"
+                                        checked={allSelected}
+                                        indeterminate={someSelected}
+                                        onCheckedChange={toggleAll}
+                                        disabled={data.length === 0}
                                         enableSound={enableSound}
                                     />
-                                );
-                            })
-                        )}
-                    </tbody>
-                </table>
+                                </th>
+                                {orderedColumns.map((column, index) => (
+                                    <HeadCell
+                                        key={column.key}
+                                        column={column}
+                                        direction={sort?.key === column.key ? sort.direction : null}
+                                        onSort={toggleSort}
+                                        reorderable={reorderableColumns}
+                                        dragStyle={styleFor(drag, "column", index)}
+                                        lifted={liftFor(drag, "column", index)}
+                                    />
+                                ))}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {sortedData.length === 0 ? (
+                                <tr>
+                                    <td className="table__empty" colSpan={columns.length + 1}>
+                                        {emptyMessage}
+                                    </td>
+                                </tr>
+                            ) : (
+                                sortedData.map((row, index) => {
+                                    const id = getRowId(row);
+
+                                    return (
+                                        <Row
+                                            key={id}
+                                            id={id}
+                                            row={row}
+                                            index={index}
+                                            columns={orderedColumns}
+                                            selected={selected.has(id)}
+                                            onSelect={toggleRow}
+                                            reorderable={reorderableRows}
+                                            drag={drag}
+                                            enableSound={enableSound}
+                                        />
+                                    );
+                                })
+                            )}
+                        </tbody>
+                    </table>
+                </div>
+                <div className="table__footer" aria-live="polite">
+                    {movingCount > 1
+                        ? `Moving ${movingCount} rows`
+                        : `${selectedCount} of ${data.length} row(s) selected`}
+                </div>
             </div>
-            <div className="table__footer" aria-live="polite">
-                {selectedCount} of {data.length} row(s) selected
-            </div>
-        </div>
         </DndContext>
     );
 }
