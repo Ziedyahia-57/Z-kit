@@ -41,7 +41,17 @@
         overflow: auto;
         border: 1px solid var(--table-border);
         border-radius: 0.5rem;
-        background: var(--table-bg);
+        // Continues the title row and its border into the gutter above the scrollbar
+        --table-head-bg: var(--table-bg);
+        background: linear-gradient(to bottom,
+                var(--table-head-bg) calc(var(--table-head-height, 0px) - 1px),
+                var(--table-border) calc(var(--table-head-height, 0px) - 1px),
+                var(--table-border) var(--table-head-height, 0px),
+                var(--table-bg) var(--table-head-height, 0px));
+
+        &:has(thead tr[data-highlighted]) {
+            --table-head-bg: var(--table-highlight);
+        }
 
         &:focus-visible {
             outline: 2px solid var(--table-focus);
@@ -63,9 +73,9 @@
             background: transparent;
         }
 
-        // Stop both tracks short of the rounded corners
+        // The vertical track starts below the title row; both stop short of the rounded corners
         &::-webkit-scrollbar-track:vertical {
-            margin: 4px 0;
+            margin: var(--table-head-height, 4px) 0 4px;
         }
 
         &::-webkit-scrollbar-track:horizontal {
@@ -165,7 +175,6 @@
             inset-inline-start: 0;
             z-index: 1;
             width: 1rem;
-            padding-inline-end: 0.25rem;
         }
 
         // Corner cell sits above both sticky directions
@@ -234,10 +243,25 @@
         opacity: 1;
     }
 
+    // Count at the start, caption centred on the same line
     &__footer {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+        align-items: center;
+        gap: 0.75rem;
         flex-shrink: 0;
         font-size: 0.875rem;
         color: var(--table-muted);
+    }
+
+    &__count {
+        grid-column: 1;
+        text-align: start;
+    }
+
+    &__caption {
+        grid-column: 2;
+        text-align: center;
     }
 
     // Small status marker used by custom cell renderers
@@ -295,15 +319,14 @@
         }
     }
 
-    // Rows are held by their empty space
-    &__element tr[data-draggable] td {
-        cursor: grab;
+    // Draggable rows look normal until they are actually grabbed
+    &__element tr[data-draggable] td,
+    &__element tr[data-draggable] .table__content {
+        cursor: default;
         user-select: none;
     }
 
-    // Headers look clickable; the grabbing cursor appears once a drag starts
     &__element th[data-draggable] {
-        cursor: pointer;
         user-select: none;
     }
 
@@ -356,9 +379,86 @@
         transition: translate 0.18s ease, background-color 0.15s ease, box-shadow 0.2s ease;
     }
 
+    &[data-reordering],
     &[data-reordering] * {
         cursor: grabbing !important;
         user-select: none !important;
+    }
+}
+
+// ---------- Footer and caption ----------
+.table .table__element {
+
+    tfoot td {
+        font-weight: 500;
+    }
+
+    tfoot tr:first-child td {
+        border-top: 1px solid var(--table-border);
+    }
+
+    tfoot tr:last-child td {
+        border-bottom: 0;
+    }
+}
+
+// ---------- Checkbox column show / hide ----------
+.table {
+
+    &__element .table__select {
+        transition: width 0.2s ease, padding 0.2s ease, background-color 0.15s ease;
+    }
+
+    &__check {
+        display: block;
+        width: 1rem;
+        transition: width 0.2s ease, opacity 0.2s ease, visibility 0.2s;
+    }
+
+    &__element .table__select[data-collapsed] {
+        width: 0;
+        padding-inline: 0;
+
+        .table__check {
+            width: 0;
+            overflow: hidden;
+            opacity: 0;
+            visibility: hidden;
+        }
+    }
+}
+
+// ---------- Highlighted rows ----------
+.table {
+    --table-highlight: var(--gray-50);
+    --table-highlight-hover: var(--gray-100);
+
+    body[data-dark="true"] & {
+        --table-highlight: var(--gray-900);
+        --table-highlight-hover: var(--gray-800);
+    }
+
+    // A selected row keeps its selection colour
+    .table__element tr[data-highlighted]:not([data-selected]) {
+        >td {
+            background: var(--table-highlight);
+        }
+
+        &:hover>td {
+            background: var(--table-highlight-hover);
+        }
+    }
+
+    // Highlighted title row
+    .table__element thead tr[data-highlighted] {
+        >th {
+            background: var(--table-highlight);
+        }
+
+        // Only the hovered title changes
+        >th:hover {
+            background: var(--table-highlight-hover);
+        }
     }
 }
 
@@ -375,7 +475,7 @@
     &[data-sticky-data] &__value,
     &[data-sticky-titles] th &__content {
         position: sticky;
-        inset-inline-start: calc(var(--table-select-width, 3rem) + 1rem);
+        inset-inline-start: calc(var(--table-select-width, 0px) + 1rem);
         inset-inline-end: 1rem;
     }
 }
@@ -385,11 +485,17 @@
 
     // Centred and end-aligned headers line up with the value, not the button
     &__element th.table__head--copyable.table--center,
-    &__element th.table__head--copyable.table--end {
+    &__element th.table__head--copyable.table--end,
+    &__element tfoot td.table__head--copyable.table--center,
+    &__element tfoot td.table__head--copyable.table--end {
         padding-inline-end: 2.75rem;
     }
 
     // Sits 0.5rem after the value; its space is always reserved, so nothing shifts
+    &__copy[data-off] {
+        visibility: hidden;
+    }
+
     &__copy {
         margin-inline-start: 0.5rem;
         vertical-align: middle;
@@ -448,6 +554,7 @@
 
     .table .table__copy,
     .table .table__copy svg,
+    .table .table__check,
 
     .table .table__element th,
     .table .table__element td {

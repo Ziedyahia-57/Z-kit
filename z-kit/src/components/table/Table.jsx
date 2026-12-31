@@ -110,6 +110,9 @@ const liftFor = (drag, type, index) =>
 // Rows only react to presses on their empty space, never on their content
 const isEmptySpace = (e) => ["TR", "TD"].includes(e.target.tagName);
 
+// Clicks on these never change the selection
+const INTERACTIVE = "button, a, input, select, textarea, label, [data-keep-selection]";
+
 // Columns use pointer events so they can have their own activation rule:
 // a mouse press sorts on release, and only becomes a drag once it moves.
 class ColumnMouseSensor extends PointerSensor {
@@ -159,15 +162,15 @@ function useReorder(type, key, enabled) {
     };
 }
 
-function CopyButton({ column, row }) {
+function CopyButton({ getText, off }) {
     const [copied, setCopied] = useState(false);
     const timer = useRef(null);
     useEffect(() => () => clearTimeout(timer.current), []);
 
     const copy = async (e) => {
-        // Copies what the cell shows, unless the column supplies its own value
-        const text = column.copyValue
-            ? String(column.copyValue(row[column.key], row))
+        // Copies what the cell shows, unless a value is supplied
+        const text = getText
+            ? String(getText())
             : e.currentTarget.parentElement.querySelector(".table__content").textContent.trim();
         try {
             await navigator.clipboard.writeText(text);
@@ -184,6 +187,8 @@ function CopyButton({ column, row }) {
             type="button"
             className="table__copy"
             data-copied={copied || undefined}
+            data-off={off || undefined}
+            disabled={off}
             aria-label={copied ? "Copied" : "Copy cell"}
             onClick={copy}
         >
@@ -194,6 +199,92 @@ function CopyButton({ column, row }) {
     );
 }
 
+// Frame shared by both modes: sizing, scrolling and scrollbars
+function TableShell({ rootRef, rootProps, className = "", maxHeight, ariaLabel, stickyTitles, stickyData, note, caption, children }) {
+    const [isHovered, setIsHovered] = useState(false);
+    const scrollRef = useRef(null);
+
+    // The vertical scrollbar starts under the title row, so publish its height to the CSS
+    useEffect(() => {
+        const scroll = scrollRef.current;
+        const table = scroll.querySelector("table");
+        const update = () =>
+            scroll.style.setProperty("--table-head-height", `${table.tHead?.offsetHeight ?? 0}px`);
+        update();
+        const observer = new ResizeObserver(update);
+        observer.observe(table);
+        return () => observer.disconnect();
+    }, []);
+
+    return (
+        <div
+            {...rootProps}
+            ref={rootRef}
+            className={`table${className ? ` ${className}` : ""}`}
+            style={{ maxHeight }}
+            data-sticky-titles={stickyTitles || undefined}
+            data-sticky-data={stickyData || undefined}
+        >
+            <div
+                ref={scrollRef}
+                className={`table__scroll${isHovered ? " is-hovered" : ""}`}
+                role="region"
+                aria-label={ariaLabel}
+                tabIndex={0}
+                onMouseEnter={() => setIsHovered(true)}
+                onMouseLeave={() => setIsHovered(false)}
+            >
+                <table className="table__element" aria-label={ariaLabel}>
+                    {children}
+                </table>
+            </div>
+            {(note || caption) && (
+                <div className="table__footer">
+                    {note && (
+                        <span className="table__count" aria-live="polite">
+                            {note}
+                        </span>
+                    )}
+                    {caption && <span className="table__caption">{caption}</span>}
+                </div>
+            )}
+        </div>
+    );
+}
+
+const cx = (...names) => names.filter(Boolean).join(" ");
+
+export const TableHeader = (props) => <thead {...props} />;
+export const TableBody = (props) => <tbody {...props} />;
+export const TableFooter = (props) => <tfoot {...props} />;
+// Only marks its content: the table shows it on the line below the frame
+export const TableCaption = () => null;
+
+export const TableRow = ({ selected, highlighted, ...props }) => (
+    <tr
+        data-selected={selected || undefined}
+        data-highlighted={highlighted || undefined}
+        {...props}
+    />
+);
+
+export const TableHead = ({ align = "start", className, children, ...props }) => (
+    <th scope="col" className={cx(`table--${align}`, className)} {...props}>
+        <span className="table__content">{children}</span>
+    </th>
+);
+
+export const TableCell = ({ align = "start", copyable = false, copyValue, className, children, ...props }) => (
+    <td className={cx(`table--${align}`, className)} {...props}>
+        <span className="table__value">
+            <span className="table__content">{children}</span>
+            {copyable && (
+                <CopyButton getText={copyValue === undefined ? undefined : () => copyValue} />
+            )}
+        </span>
+    </td>
+);
+
 function HeadCell({ column, direction, onSort, reorderable, dragStyle, lifted }) {
     const dragProps = useReorder("column", column.key, reorderable);
     const sortable = column.sortable !== false;
@@ -203,7 +294,7 @@ function HeadCell({ column, direction, onSort, reorderable, dragStyle, lifted })
         <th
             {...dragProps}
             scope="col"
-            className={`table__head table--${column.align ?? "start"}${sortable ? " table__head--sortable" : ""}${column.copyable !== false ? " table__head--copyable" : ""}`}
+            className={`table__head table--${column.align ?? "start"}${sortable ? " table__head--sortable" : ""} table__head--copyable`}
             style={{ width: column.width, ...dragStyle }}
             aria-sort={direction ? `${direction}ending` : undefined}
             data-column-key={column.key}
@@ -225,7 +316,7 @@ function HeadCell({ column, direction, onSort, reorderable, dragStyle, lifted })
     );
 }
 
-function Row({ id, row, index, columns, selected, onSelect, reorderable, drag, enableSound }) {
+function Row({ id, row, index, columns, showCheckbox, clickSelect, highlighted, selected, onSelect, onClickSelect, reorderable, drag, enableSound }) {
     const dragProps = useReorder("row", id, reorderable);
     const rowStyle = styleFor(drag, "row", index);
     const rowLift = liftFor(drag, "row", index);
@@ -239,22 +330,42 @@ function Row({ id, row, index, columns, selected, onSelect, reorderable, drag, e
     return (
         <tr
             {...dragProps}
+            data-row
+            data-highlighted={highlighted || undefined}
             data-selected={selected || undefined}
+            aria-selected={clickSelect ? selected : undefined}
+            // Without drag and drop the row still needs to be reachable by keyboard
+            tabIndex={dragProps.tabIndex ?? (clickSelect ? 0 : undefined)}
+            onKeyDown={(e) => {
+                const isSelectKey = e.key === "Enter" || e.key === " ";
+                if (clickSelect && !reorderable && e.target === e.currentTarget && isSelectKey) {
+                    e.preventDefault();
+                    onClickSelect(id, modifiers(e));
+                } else {
+                    dragProps.onKeyDown?.(e);
+                }
+            }}
             onMouseDownCapture={(e) => {
-                if (e.shiftKey) e.preventDefault(); // Shift-click shouldn't highlight text
+                // Modifier clicks shouldn't highlight text or table cells
+                if (e.shiftKey || (clickSelect && (e.ctrlKey || e.metaKey))) e.preventDefault();
             }}
             onClick={(e) => {
-                if (e.shiftKey && isEmptySpace(e)) onSelect(id, true, modifiers(e));
+                // The checkbox and other controls handle their own clicks
+                if (e.target.closest(INTERACTIVE) || e.target.closest(".table__check")) return;
+                // Selecting text inside a cell isn't a click on the row
+                if (e.target.closest(".table__content") && window.getSelection()?.toString()) return;
+                onClickSelect(id, modifiers(e));
             }}
         >
             <td
                 className="table__select"
+                data-collapsed={!showCheckbox || undefined}
                 style={rowStyle}
                 data-lifted={rowLift}
                 onPointerDownCapture={trackKeys}
                 onKeyDownCapture={trackKeys}
             >
-                <span className="table__content">
+                <span className="table__content table__check">
                     <Checkbox
                         aria-label={`Select row ${id}`}
                         checked={selected}
@@ -277,7 +388,13 @@ function Row({ id, row, index, columns, selected, onSelect, reorderable, drag, e
                         <span className="table__content">
                             {column.render ? column.render(row[column.key], row) : row[column.key]}
                         </span>
-                        {column.copyable !== false && <CopyButton column={column} row={row} />}
+                        <CopyButton
+                            off={!column.copyable}
+                            getText={
+                                column.copyValue &&
+                                (() => column.copyValue(row[column.key], row))
+                            }
+                        />
                     </span>
                 </td>
             ))}
@@ -286,7 +403,15 @@ function Row({ id, row, index, columns, selected, onSelect, reorderable, drag, e
 }
 
 /**
- * @param {object[]} columns  { key, header, sortable = true, align: "start" | "center" | "end",
+ * Data mode (pass `columns`). Without `columns`, compose the table from the parts above.
+ *
+ * @param {boolean}  [useCheckbox=true]  Only with `selectable`. When false, rows are selected by
+ *                   clicking (Ctrl/Cmd toggles, Shift selects a range) and clicking away clears.
+ * @param {boolean}  [selectable=true] / [sortable=true] / [copyable=true]
+ * @param {Array}    [highlightedIds]  Row ids to highlight.
+ * @param {boolean}  [highlightHeader=false]  Highlights the title row.
+ * @param {React.ReactNode} [caption]
+ * @param {object[]} columns  { footer: node | (data) => node, key, header, sortable = true, align: "start" | "center" | "end",
  *                              width, render(value, row), sortValue(row),
  *                              copyable = true, copyValue(value, row) }
  * @param {object[]} data
@@ -298,10 +423,11 @@ function Row({ id, row, index, columns, selected, onSelect, reorderable, drag, e
  * @param {boolean}  [reorderableRows=true] / [reorderableColumns=true]
  * @param {boolean}  [stickyTitles=true]  Titles stay in view while their column scrolls sideways.
  * @param {boolean}  [stickyData=true]    Same for cell values.
+ * @param {number|string} [maxHeight]  Otherwise the table fills at most its parent's height.
  *
  * Shift-click selects a range. Dragging a selected row moves every selected row.
  */
-export function Table({
+function DataTable({
     columns,
     data,
     getRowId = (row) => row.id,
@@ -321,11 +447,22 @@ export function Table({
     reorderableColumns = true,
     stickyTitles = true,
     stickyData = true,
+    selectable = true,
+    useCheckbox = true,
+    highlightedIds = [],
+    highlightHeader = false,
+    sortable = true,
+    copyable = true,
+    caption,
+    maxHeight,
     emptyMessage = "No results.",
     enableSound = true,
     className = "",
     "aria-label": ariaLabel = "Data table",
 }) {
+    const showCheckbox = selectable && useCheckbox;
+    const clickSelect = selectable && !useCheckbox;
+
     const [selection, setSelection] = useControllable(selectedIds, defaultSelectedIds, onSelectionChange);
     const [sort, setSort] = useControllable(sortProp, defaultSort, onSortChange);
 
@@ -344,7 +481,6 @@ export function Table({
         setDragState(value);
     };
 
-    const [isHovered, setIsHovered] = useState(false);
     const anchorRef = useRef(null); // last row clicked, the start of a Shift range
     const rootRef = useRef(null);
     const dropTimer = useRef(null);
@@ -358,7 +494,7 @@ export function Table({
             root.style.setProperty("--table-select-width", `${cell.getBoundingClientRect().width}px`);
         update();
         const observer = new ResizeObserver(update);
-        observer.observe(cell);
+        observer.observe(cell, { box: "border-box" });
         return () => observer.disconnect();
     }, []);
 
@@ -384,13 +520,19 @@ export function Table({
     };
 
     const sensors = useSensors(
-        useSensor(MouseSensor, { activationConstraint: { delay: 180, tolerance: 5 } }),
+        useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
         useSensor(ColumnMouseSensor, { activationConstraint: { distance: 6 } }),
         useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }),
         useSensor(KeyboardSensor, { coordinateGetter: keyboardCoordinates })
     );
 
-    const orderedColumns = applyOrder(columns, columnOrder, (c) => c.key);
+    // Table-wide switches are the defaults; a column can override them
+    const orderedColumns = applyOrder(columns, columnOrder, (c) => c.key).map((c) => ({
+        ...c,
+        sortable: c.sortable ?? sortable,
+        copyable: c.copyable ?? copyable,
+    }));
+    const hasFooter = columns.some((c) => c.footer !== undefined);
 
     const selected = useMemo(() => new Set(selection), [selection]);
 
@@ -445,6 +587,51 @@ export function Table({
         setSelection([...next]);
     };
 
+    // Windows-style clicking, used when there are no checkboxes
+    const selectByClick = (id, mods) => {
+        if (mods.shift) toggleRow(id, true, mods);
+        else if (mods.additive) toggleRow(id, !selected.has(id));
+        else {
+            anchorRef.current = id;
+            setSelection([id]);
+        }
+    };
+
+    // With checkboxes, a row click toggles the row. Without them it selects Windows-style.
+    const clickRow = (id, mods) => {
+        if (clickSelect) selectByClick(id, mods);
+        else if (showCheckbox) toggleRow(id, !selected.has(id), mods);
+    };
+
+    // A ref keeps the document listener below reading the latest selection
+    const clearRef = useRef(null);
+    clearRef.current = () => {
+        if (selected.size) setSelection([]);
+    };
+
+    useEffect(() => {
+        if (!clickSelect) return undefined;
+
+        const onClick = (e) => {
+            if (dragRef.current || e.shiftKey || e.ctrlKey || e.metaKey) return;
+
+            const { target } = e;
+            const root = rootRef.current;
+            const insideKept =
+                root.contains(target) && target.closest("tbody tr[data-row], thead");
+            // A press on the scroll area's own scrollbar isn't a click away
+            const onScrollbar =
+                target.classList?.contains("table__scroll") &&
+                (e.offsetX > target.clientWidth || e.offsetY > target.clientHeight);
+
+            if (insideKept || onScrollbar || target.closest?.("[data-keep-selection]")) return;
+            clearRef.current();
+        };
+
+        document.addEventListener("click", onClick, true);
+        return () => document.removeEventListener("click", onClick, true);
+    }, [clickSelect]);
+
     const toggleAll = (checked) => {
         const next = new Set(selected);
         rowIds.forEach((id) => (checked ? next.add(id) : next.delete(id)));
@@ -454,7 +641,7 @@ export function Table({
     const keysFor = (type) =>
         type === "row" ? sortedData.map(getRowId) : orderedColumns.map((c) => c.key);
 
-    const handleDragStart = ({ active }) => {
+    const handleDragStart = ({ active, activatorEvent }) => {
         if (dropTimer.current) return; // previous drop is still settling
 
         const { type, key } = active.data.current;
@@ -465,7 +652,7 @@ export function Table({
         const from = keys.indexOf(key);
         // Grabbing a selected row takes the whole selection with it
         const group =
-            type === "row" && selected.has(key)
+            type === "row" && selectable && selected.has(key)
                 ? keys.flatMap((k, i) => (selected.has(k) ? [i] : []))
                 : [from];
         const sizes = [...nodes].map((node) => node.getBoundingClientRect()[side]);
@@ -476,6 +663,10 @@ export function Table({
             key,
             offset: 0,
             moved: false,
+            press: {
+                shift: activatorEvent.shiftKey,
+                additive: activatorEvent.ctrlKey || activatorEvent.metaKey,
+            },
             dir: getComputedStyle(root).direction === "rtl" ? -1 : 1,
         });
     };
@@ -499,6 +690,10 @@ export function Table({
 
         const { type, rest, group } = state;
         const moved = state.moved && !cancelled;
+        // A slow click starts a drag that never moves: still treat it as a click
+        if (type === "row" && !state.moved && !cancelled) {
+            clickRow(state.key, state.press);
+        }
         const keys = keysFor(type);
         setDrag({ ...state, moved, dropping: true });
 
@@ -534,83 +729,136 @@ export function Table({
             onDragEnd={() => settle(false)}
             onDragCancel={() => settle(true)}
         >
-            <div className={`table${className ? ` ${className}` : ""}`}
-                ref={rootRef}
-                data-reordering={drag?.type}
-                data-sticky-titles={stickyTitles || undefined}
-                data-sticky-data={stickyData || undefined}
-                data-dropping={drag?.dropping || undefined}
-            >
-                <div
-                    className={`table__scroll${isHovered ? " is-hovered" : ""}`}
-                    role="region"
-                    aria-label={ariaLabel}
-                    tabIndex={0}
-                    onMouseEnter={() => setIsHovered(true)}
-                    onMouseLeave={() => setIsHovered(false)}
-                >
-                    <table className="table__element" aria-label={ariaLabel}>
-                        <thead>
-                            <tr>
-                                <th className="table__select" scope="col">
-                                    <Checkbox
-                                        aria-label="Select all rows"
-                                        checked={allSelected}
-                                        indeterminate={someSelected}
-                                        onCheckedChange={toggleAll}
-                                        disabled={data.length === 0}
-                                        enableSound={enableSound}
-                                    />
-                                </th>
-                                {orderedColumns.map((column, index) => (
-                                    <HeadCell
-                                        key={column.key}
-                                        column={column}
-                                        direction={sort?.key === column.key ? sort.direction : null}
-                                        onSort={toggleSort}
-                                        reorderable={reorderableColumns}
-                                        dragStyle={styleFor(drag, "column", index)}
-                                        lifted={liftFor(drag, "column", index)}
-                                    />
-                                ))}
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {sortedData.length === 0 ? (
-                                <tr>
-                                    <td className="table__empty" colSpan={columns.length + 1}>
-                                        {emptyMessage}
-                                    </td>
-                                </tr>
-                            ) : (
-                                sortedData.map((row, index) => {
-                                    const id = getRowId(row);
-
-                                    return (
-                                        <Row
-                                            key={id}
-                                            id={id}
-                                            row={row}
-                                            index={index}
-                                            columns={orderedColumns}
-                                            selected={selected.has(id)}
-                                            onSelect={toggleRow}
-                                            reorderable={reorderableRows}
-                                            drag={drag}
-                                            enableSound={enableSound}
-                                        />
-                                    );
-                                })
-                            )}
-                        </tbody>
-                    </table>
-                </div>
-                <div className="table__footer" aria-live="polite">
-                    {movingCount > 1
+            <TableShell
+                rootRef={rootRef}
+                rootProps={{
+                    "data-reordering": drag?.type,
+                    "data-dropping": drag?.dropping || undefined,
+                }}
+                className={className}
+                maxHeight={maxHeight}
+                ariaLabel={ariaLabel}
+                stickyTitles={stickyTitles}
+                stickyData={stickyData}
+                caption={caption}
+                note={
+                    movingCount > 1
                         ? `Moving ${movingCount} rows`
-                        : `${selectedCount} of ${data.length} row(s) selected`}
-                </div>
-            </div>
+                        : selectable && `${selectedCount} of ${data.length} row(s) selected`
+                }
+            >
+                <thead>
+                    <tr data-highlighted={highlightHeader || undefined}>
+                        <th className="table__select"
+                            scope="col"
+                            data-collapsed={!showCheckbox || undefined}>
+                            <span className="table__check">
+                                <Checkbox
+                                    aria-label="Select all rows"
+                                    checked={allSelected}
+                                    indeterminate={someSelected}
+                                    onCheckedChange={toggleAll}
+                                    disabled={data.length === 0}
+                                    enableSound={enableSound}
+                                />
+                            </span>
+                        </th>
+                        {orderedColumns.map((column, index) => (
+                            <HeadCell
+                                key={column.key}
+                                column={column}
+                                direction={sort?.key === column.key ? sort.direction : null}
+                                onSort={toggleSort}
+                                reorderable={reorderableColumns}
+                                dragStyle={styleFor(drag, "column", index)}
+                                lifted={liftFor(drag, "column", index)}
+                            />
+                        ))}
+                    </tr>
+                </thead>
+                <tbody>
+                    {sortedData.length === 0 ? (
+                        <tr>
+                            <td className="table__empty" colSpan={columns.length + 1}>
+                                {emptyMessage}
+                            </td>
+                        </tr>
+                    ) : (
+                        sortedData.map((row, index) => {
+                            const id = getRowId(row);
+
+                            return (
+                                <Row
+                                    key={id}
+                                    id={id}
+                                    row={row}
+                                    index={index}
+                                    columns={orderedColumns}
+                                    showCheckbox={showCheckbox}
+                                    clickSelect={clickSelect}
+                                    onClickSelect={clickRow}
+                                    selected={selected.has(id)}
+                                    highlighted={highlightedIds.includes(id)}
+                                    onSelect={toggleRow}
+                                    reorderable={reorderableRows}
+                                    drag={drag}
+                                    enableSound={enableSound}
+                                />
+                            );
+                        })
+                    )}
+                </tbody>
+                {hasFooter && (
+                    <tfoot>
+                        <tr>
+                            <td className="table__select" data-collapsed={!showCheckbox || undefined} />
+                            {orderedColumns.map((column, index) => (
+                                <td
+                                    key={column.key}
+                                    className={cx(
+                                        `table--${column.align ?? "start"}`,
+                                        "table__head--copyable"
+                                    )}
+                                    style={styleFor(drag, "column", index)}
+                                    data-lifted={liftFor(drag, "column", index)}
+                                >
+                                    {typeof column.footer === "function"
+                                        ? column.footer(data)
+                                        : column.footer}
+                                </td>
+                            ))}
+                        </tr>
+                    </tfoot>
+                )}
+            </TableShell>
         </DndContext>
     );
+}
+
+function PlainTable({
+    children,
+    stickyTitles = true,
+    stickyData = true,
+    "aria-label": ariaLabel = "Table",
+    ...props
+}) {
+    const parts = React.Children.toArray(children);
+    const caption = parts.find((child) => child.type === TableCaption);
+
+    return (
+        <TableShell
+            {...props}
+            caption={caption?.props.children}
+            ariaLabel={ariaLabel}
+            stickyTitles={stickyTitles}
+            stickyData={stickyData}
+        >
+            {parts.filter((child) => child !== caption)}
+        </TableShell>
+    );
+}
+
+// One component: `columns` turns on the data table, otherwise it renders its children
+export function Table(props) {
+    return props.columns ? <DataTable {...props} /> : <PlainTable {...props} />;
 }
