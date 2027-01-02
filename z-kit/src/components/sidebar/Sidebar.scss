@@ -671,6 +671,55 @@ body[data-dark="true"] .sb {
     transition: none;
 }
 
+
+/* the tooltip wrapper is inline-block by default; rows need the full width */
+.sb__li>.tooltip {
+    display: block;
+}
+
+/* ---------- inset ----------
+   Styled from the shared parent, so one inset sidebar also restyles
+   the content and any other sidebar in the same row. */
+:has(> .sb[data-inset]) {
+    --sb-inset-gap: 8px;
+    --sb-inset-radius: 12px;
+    --sb-inset-canvas: var(--gray-25); // matches --sb-bg
+    --sb-inset-card: #fff;
+    --sb-inset-border: var(--gray-100);
+    background: var(--sb-inset-canvas);
+}
+
+body[data-dark="true"] :has(> .sb[data-inset]) {
+    --sb-inset-canvas: var(--gray-975);
+    --sb-inset-card: var(--gray-950);
+    --sb-inset-border: var(--gray-900);
+}
+
+:has(> .sb[data-inset])> :is(main, [data-sb-inset]) {
+    min-width: 0;
+    min-height: 0;
+    margin: var(--sb-inset-gap);
+    overflow: hidden;
+    background: var(--sb-inset-card);
+    border: 1px solid var(--sb-inset-border);
+    border-radius: var(--sb-inset-radius);
+    transition: margin 240ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* a visible sidebar already has its own padding, so no extra gap on that side */
+:has(> .sb[data-inset]):has(> .sb[data-side='start']:not([data-state='closed']))> :is(main, [data-sb-inset]) {
+    margin-inline-start: 0;
+}
+
+:has(> .sb[data-inset]):has(> .sb[data-side='end']:not([data-state='closed']))> :is(main, [data-sb-inset]) {
+    margin-inline-end: 0;
+}
+
+/* docked sidebars lose their divider; floating ones keep it */
+:has(> .sb[data-inset])>.sb .sb__panel[data-floating='false'] {
+    border-inline-color: transparent;
+}
+
 /* ---------- motion preferences ---------- */
 @media (prefers-reduced-motion: reduce) {
 
@@ -682,9 +731,8 @@ body[data-dark="true"] .sb {
         transition-delay: 0s !important;
         animation-duration: 0.01ms !important;
     }
-}
 
-/* the tooltip wrapper is inline-block by default; rows need the full width */
-.sb__li>.tooltip {
-    display: block;
+    :has(> .sb[data-inset])> :is(main, [data-sb-inset]) {
+        transition: none;
+    }
 }

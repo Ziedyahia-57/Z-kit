@@ -419,6 +419,8 @@ function Shell({
     rtl,
     forceMode,
     side,
+    inset,
+    secondSidebar,
     search,
     searchPlaceholder,
     tooltips,
@@ -437,6 +439,7 @@ function Shell({
         <Sidebar
             key="sidebar"
             side={side}
+            inset={inset}
             theme={dark ? 'dark' : 'light'}
             search={search}
             searchPlaceholder={searchPlaceholder}
@@ -479,6 +482,33 @@ function Shell({
         </main>
     );
 
+    // No `inset` here on purpose: it picks it up from the first sidebar.
+    // Its own provider and storageKey keep its state and width independent.
+    const otherSide = side === 'end' ? 'start' : 'end';
+    const secondEl = secondSidebar ? (
+        <SidebarProvider key="second" defaultState="partial" forceMode={forceMode}>
+            <Sidebar
+                side={otherSide}
+                theme={dark ? 'dark' : 'light'}
+                expandOnHover={expandOnHover}
+                tooltips={tooltips}
+                storageKey="sb-width-second"
+            >
+                <SidebarMenu aria-label={t.toolsAndFolders}>
+                    <SidebarGroup title={t.general}>
+                        <SidebarItem icon={ico(Settings)} label={t.settings} />
+                        <SidebarItem icon={ico(Blocks)} label={t.plugins} />
+                        <SidebarItem icon={ico(Archive)} label={t.archive} />
+                    </SidebarGroup>
+                </SidebarMenu>
+            </Sidebar>
+        </SidebarProvider>
+    ) : null;
+
+    // DOM order follows the visual order so tabbing makes sense
+    const layout =
+        side === 'end' ? [secondEl, mainEl, sidebarEl] : [sidebarEl, mainEl, secondEl];
+
     return (
         <SidebarProvider
             key={`${defaultState}-${forceMode}`}
@@ -498,8 +528,7 @@ function Shell({
                     colorScheme: dark ? 'dark' : 'light',
                 }}
             >
-                {/* DOM order follows the visual order so tabbing makes sense */}
-                {side === 'end' ? [mainEl, sidebarEl] : [sidebarEl, mainEl]}
+                {layout}
             </div>
         </SidebarProvider>
     );
@@ -878,6 +907,18 @@ const meta = {
             table: { category: 'Sidebar' },
         },
 
+        inset: {
+            control: 'boolean',
+            description: 'Show the main content as a rounded card',
+            table: { category: 'Sidebar' },
+        },
+
+        secondSidebar: {
+            control: 'boolean',
+            description: 'Add an independent sidebar on the opposite side',
+            table: { category: 'Sidebar' },
+        },
+
         defaultState: {
             control: 'inline-radio',
             options: ['open', 'partial', 'closed'],
@@ -925,6 +966,8 @@ const meta = {
         darkmode: false,
         rtl: false,
         side: 'start',
+        inset: false,
+        secondSidebar: false,
         defaultState: 'open',
         expandOnHover: false,
         tooltips: true,
@@ -957,6 +1000,22 @@ export const WithSubmenusRTL = {
     name: 'Submenus / folders (rtl)',
     render: (args) => <MenuDemo {...args} />,
     args: { ...RTL_ARGS, withFolders: true },
+};
+
+/* -------------------------------------------------------------------------- */
+/*  Inset stories                                                             */
+/* -------------------------------------------------------------------------- */
+
+export const Inset = {
+    name: 'Inset',
+    render: (args) => <MenuDemo {...args} />,
+    args: { inset: true, withFolders: true },
+};
+
+export const InsetTwoSidebars = {
+    name: 'Inset, two sidebars',
+    render: (args) => <MenuDemo {...args} />,
+    args: { inset: true, secondSidebar: true, withFolders: true },
 };
 
 /* -------------------------------------------------------------------------- */

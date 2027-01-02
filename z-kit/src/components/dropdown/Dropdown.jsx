@@ -165,7 +165,7 @@ export const Dropdown = ({ children, search, searchPlaceholder = "Search...", ma
                 style={{
                     height,
                     maxHeight,
-                    overflowY: isOverflowing ? "auto" : "hidden",
+                    overflowY: isOverflowing ? "auto" : "hidden"
                 }}
                 onMouseEnter={() => setIsHovered(true)}
                 onMouseLeave={() => setIsHovered(false)}
@@ -183,7 +183,7 @@ export const Dropdown = ({ children, search, searchPlaceholder = "Search...", ma
                     })}
                 </div>
             </div>
-        </DropdownSearchContext.Provider>
+        </DropdownSearchContext.Provider >
     );
 };
 
@@ -735,10 +735,10 @@ export const DropdownWrapper = ({ children, offset = 4, value, onValueChange }) 
             }
         };
 
-        // Focus first item when dropdown opens
+        // Focus the search box if there is one, otherwise the first item
         requestAnimationFrame(() => {
-            const items = getFocusableItems();
-            items[0]?.focus();
+            const input = dropdownRef.current?.querySelector('input');
+            (input ?? getFocusableItems()[0])?.focus();
         });
 
         document.addEventListener('keydown', handleKeyDown);
@@ -811,6 +811,15 @@ export const DropdownWrapper = ({ children, offset = 4, value, onValueChange }) 
 
     useEffect(() => () => { if (closeTimerRef.current) clearTimeout(closeTimerRef.current); }, []);
 
+    // <Select search /> adds the search box as the first item of the root menu
+    const select = triggerChild?.props.children;
+    const menu = dropdownChild && select?.props.search
+        ? React.cloneElement(dropdownChild, {
+            search: true,
+            searchPlaceholder: select.props.searchPlaceholder ?? dropdownChild.props.searchPlaceholder,
+        })
+        : dropdownChild;
+
     return (
         <DropdownWrapperContext.Provider value={{ isOpen, toggle, triggerRef, onSelect, registerSetValue, selectedText }}>
             {triggerChild}
@@ -831,7 +840,7 @@ export const DropdownWrapper = ({ children, offset = 4, value, onValueChange }) 
                             pointerEvents: (isOpen && !isLeaving) ? "auto" : "none",
                         }}
                     >
-                        {dropdownChild}
+                        {menu}
                     </div>,
                     document.body
                 )

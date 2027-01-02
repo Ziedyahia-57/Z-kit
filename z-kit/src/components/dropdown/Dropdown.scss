@@ -215,7 +215,7 @@
     width: fit-content;
     // min-width: 145px;
     height: fit-content;
-    padding: 8px;
+    padding: 8px 4px 8px 8px;
     background: var(--gray-25);
     border: 1px solid var(--gray-100);
     border-radius: 8px;
@@ -223,6 +223,7 @@
     transition: background 0.2s ease, border 0.2s ease, color 0.2s ease;
     overflow-x: hidden;
     overflow-y: auto;
+    scrollbar-gutter: stable;
 
     &.context-menu {
         min-width: 200px;

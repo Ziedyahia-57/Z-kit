@@ -198,3 +198,24 @@ export const selectRTL = {
         )
     }
 };
+
+
+export const selectSearch = {
+    name: "Select (search)",
+    args: {
+        ...select.args,
+        search: true,
+        searchPlaceholder: "Search...",
+    },
+    render: select.render,
+};
+
+export const selectSearchRTL = {
+    name: "Select (search, rtl)",
+    args: {
+        ...selectRTL.args,
+        search: true,
+        searchPlaceholder: "بحث...",
+    },
+    render: selectRTL.render,
+};

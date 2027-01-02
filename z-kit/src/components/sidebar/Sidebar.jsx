@@ -327,46 +327,46 @@ export function SidebarItem({
         <li className="sb__li">
             {depth > 0 && <span className="sb__trace" aria-hidden="true" />}
             {withTooltip(
-            <Comp
-                className={cx('sb__item', depth > 0 && 'sb__item--sub', className)}
-                href={href}
-                type={Comp === 'button' ? 'button' : undefined}
-                disabled={Comp === 'button' ? disabled : undefined}
-                style={color ? { ...style, '--sb-item-color': color } : style}
-                data-active={active || undefined}
-                aria-current={active ? 'page' : undefined}
-                aria-expanded={hasSub ? isOpen && expanded : undefined}
-                aria-label={!expanded && typeof label === 'string' ? label : undefined}
-                {...rest}
-                onClick={handleClick}
-            >
-                {icon && (
-                    <span className="sb__icon">
-                        {openIcon && hasSub ? (
-                            <>
-                                {/* both faces stay mounted and cross-fade, so the swap animates */}
-                                <span className="sb__icon-face" data-on={!showOpen || undefined}>
-                                    {icon}
-                                </span>
-                                <span className="sb__icon-face" data-on={showOpen || undefined} aria-hidden={!showOpen}>
-                                    {openIcon}
-                                </span>
-                            </>
-                        ) : (
-                            icon
-                        )}
-                    </span>
-                )}
-                <small className="sb__label">{label}</small>
-                {badge != null && expanded && (
-                    <small className="sb__badge">{badge}</small>
-                )}
-                {hasSub && (
-                    <span className="sb__chev" data-open={isOpen || undefined} aria-hidden="true">
-                        {chevronIcon}
-                    </span>
-                )}
-            </Comp>
+                <Comp
+                    className={cx('sb__item', depth > 0 && 'sb__item--sub', className)}
+                    href={href}
+                    type={Comp === 'button' ? 'button' : undefined}
+                    disabled={Comp === 'button' ? disabled : undefined}
+                    style={color ? { ...style, '--sb-item-color': color } : style}
+                    data-active={active || undefined}
+                    aria-current={active ? 'page' : undefined}
+                    aria-expanded={hasSub ? isOpen && expanded : undefined}
+                    aria-label={!expanded && typeof label === 'string' ? label : undefined}
+                    {...rest}
+                    onClick={handleClick}
+                >
+                    {icon && (
+                        <span className="sb__icon">
+                            {openIcon && hasSub ? (
+                                <>
+                                    {/* both faces stay mounted and cross-fade, so the swap animates */}
+                                    <span className="sb__icon-face" data-on={!showOpen || undefined}>
+                                        {icon}
+                                    </span>
+                                    <span className="sb__icon-face" data-on={showOpen || undefined} aria-hidden={!showOpen}>
+                                        {openIcon}
+                                    </span>
+                                </>
+                            ) : (
+                                icon
+                            )}
+                        </span>
+                    )}
+                    <small className="sb__label">{label}</small>
+                    {badge != null && expanded && (
+                        <small className="sb__badge">{badge}</small>
+                    )}
+                    {hasSub && (
+                        <span className="sb__chev" data-open={isOpen || undefined} aria-hidden="true">
+                            {chevronIcon}
+                        </span>
+                    )}
+                </Comp>
             )}
 
             {hasSub && (
@@ -435,6 +435,7 @@ function SidebarBody({
     partialPadding = 8,
     theme = 'auto',
     side = 'start', // 'start' | 'end': the inline edge the sidebar expands from (mirrors in RTL)
+    inset = false, // content sits in a rounded card; one inset sidebar is enough for the whole layout
     className,
 }) {
     const sb = useSidebar();
@@ -598,124 +599,125 @@ function SidebarBody({
 
     return (
         <TooltipContext.Provider value={{ tooltips, direction: tooltipDirection }}>
-        <ExpandedContext.Provider value={{ expanded }}>
-            <aside
-                ref={asideRef}
-                className={cx('sb', className)}
-                dir={dir}
-                data-state={state}
-                data-visual={visual}
-                data-mode={isMobile ? 'mobile' : 'desktop'}
-                data-side={side}
-                data-theme={theme}
-                data-resizing={resizing || undefined}
-                data-expanded={expanded}
-                style={{
-                    '--sb-layout-w': `${layoutWidth}px`,
-                    '--sb-panel-w': `${panelWidth}px`,
-                    '--sb-open-w': `${openW}px`,
-                    '--sb-partial-w': `${partialWidth}px`,
-                    '--sb-dur': `${ANIMATION_MS}ms`,
-                }}
-                onMouseEnter={() => {
-                    syncDirection();
-                    onEnter();
-                }}
-                onFocusCapture={syncDirection}
-                onMouseLeave={onLeave}
-            >
-                {isMobile && state === 'open' && (
-                    <div className="sb__backdrop" onClick={sb.partiallyCloseSidebar} aria-hidden="true" />
-                )}
-
-                {/* thin strip on the screen edge so a fully hidden sidebar can be hovered into view */}
-                {canHover && state === 'closed' && <div className="sb__hotzone" aria-hidden="true" />}
-
-                {/* drag handle on the inline-end edge of the open sidebar */}
-                {canResize && (
-                    <div
-                        className="sb__resizer"
-                        role="separator"
-                        aria-orientation="vertical"
-                        aria-label="Resize sidebar"
-                        aria-valuemin={openWidth}
-                        aria-valuemax={maxWidth}
-                        aria-valuenow={openW}
-                        tabIndex={0}
-                        data-active={resizing || undefined}
-                        onPointerDown={onResizeStart}
-                        onPointerMove={onResizeMove}
-                        onPointerUp={onResizeEnd}
-                        onPointerCancel={onResizeEnd}
-                        onKeyDown={onResizeKey}
-                        onDoubleClick={() => setWidth(openWidth)}
-                    />
-                )}
-
-                <div
-                    ref={panelRef}
-                    className="sb__panel"
+            <ExpandedContext.Provider value={{ expanded }}>
+                <aside
+                    ref={asideRef}
+                    className={cx('sb', className)}
+                    dir={dir}
+                    data-state={state}
                     data-visual={visual}
-                    data-floating={floating}
+                    data-mode={isMobile ? 'mobile' : 'desktop'}
+                    data-side={side}
+                    data-inset={inset || undefined}
+                    data-theme={theme}
+                    data-resizing={resizing || undefined}
+                    data-expanded={expanded}
+                    style={{
+                        '--sb-layout-w': `${layoutWidth}px`,
+                        '--sb-panel-w': `${panelWidth}px`,
+                        '--sb-open-w': `${openW}px`,
+                        '--sb-partial-w': `${partialWidth}px`,
+                        '--sb-dur': `${ANIMATION_MS}ms`,
+                    }}
+                    onMouseEnter={() => {
+                        syncDirection();
+                        onEnter();
+                    }}
+                    onFocusCapture={syncDirection}
+                    onMouseLeave={onLeave}
                 >
-                    {/* top: scrollable */}
-                    <div
-                        className="sb__scroll"
-                        // this area only scrolls vertically; if focus or layout changes ever nudge it
-                        // sideways (RTL can scroll to negative offsets), snap it back
-                        onScroll={(e) => {
-                            if (e.currentTarget.scrollLeft !== 0) e.currentTarget.scrollLeft = 0;
-                        }}
-                    >
-                        <div className="sb__header">
-                            {showToggle && (
-                                <button
-                                    type="button"
-                                    className="sb__iconbtn"
-                                    onClick={sb.toggleSidebar}
-                                    aria-label={state === 'open' ? 'Collapse sidebar' : 'Expand sidebar'}
-                                    aria-expanded={state === 'open'}
-                                >
-                                    <span className="sb__icon">{menuIcon}</span>
-                                </button>
-                            )}
+                    {isMobile && state === 'open' && (
+                        <div className="sb__backdrop" onClick={sb.partiallyCloseSidebar} aria-hidden="true" />
+                    )}
 
-                            {search && (
-                                <div className="sb__search">
-                                    <div className="sb__searchfield">
-                                        <Search
-                                            placeholder={searchPlaceholder}
-                                            value={query}
-                                            onChange={handleSearch}
-                                        />
-                                    </div>
+                    {/* thin strip on the screen edge so a fully hidden sidebar can be hovered into view */}
+                    {canHover && state === 'closed' && <div className="sb__hotzone" aria-hidden="true" />}
+
+                    {/* drag handle on the inline-end edge of the open sidebar */}
+                    {canResize && (
+                        <div
+                            className="sb__resizer"
+                            role="separator"
+                            aria-orientation="vertical"
+                            aria-label="Resize sidebar"
+                            aria-valuemin={openWidth}
+                            aria-valuemax={maxWidth}
+                            aria-valuenow={openW}
+                            tabIndex={0}
+                            data-active={resizing || undefined}
+                            onPointerDown={onResizeStart}
+                            onPointerMove={onResizeMove}
+                            onPointerUp={onResizeEnd}
+                            onPointerCancel={onResizeEnd}
+                            onKeyDown={onResizeKey}
+                            onDoubleClick={() => setWidth(openWidth)}
+                        />
+                    )}
+
+                    <div
+                        ref={panelRef}
+                        className="sb__panel"
+                        data-visual={visual}
+                        data-floating={floating}
+                    >
+                        {/* top: scrollable */}
+                        <div
+                            className="sb__scroll"
+                            // this area only scrolls vertically; if focus or layout changes ever nudge it
+                            // sideways (RTL can scroll to negative offsets), snap it back
+                            onScroll={(e) => {
+                                if (e.currentTarget.scrollLeft !== 0) e.currentTarget.scrollLeft = 0;
+                            }}
+                        >
+                            <div className="sb__header">
+                                {showToggle && (
                                     <button
                                         type="button"
-                                        className="sb__iconbtn sb__searchbtn"
-                                        onClick={focusSearch}
-                                        aria-label={searchPlaceholder}
-                                        tabIndex={expanded ? -1 : 0}
+                                        className="sb__iconbtn"
+                                        onClick={sb.toggleSidebar}
+                                        aria-label={state === 'open' ? 'Collapse sidebar' : 'Expand sidebar'}
+                                        aria-expanded={state === 'open'}
                                     >
-                                        <span className="sb__icon">{searchIcon}</span>
+                                        <span className="sb__icon">{menuIcon}</span>
                                     </button>
-                                </div>
-                            )}
+                                )}
+
+                                {search && (
+                                    <div className="sb__search">
+                                        <div className="sb__searchfield">
+                                            <Search
+                                                placeholder={searchPlaceholder}
+                                                value={query}
+                                                onChange={handleSearch}
+                                            />
+                                        </div>
+                                        <button
+                                            type="button"
+                                            className="sb__iconbtn sb__searchbtn"
+                                            onClick={focusSearch}
+                                            aria-label={searchPlaceholder}
+                                            tabIndex={expanded ? -1 : 0}
+                                        >
+                                            <span className="sb__icon">{searchIcon}</span>
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+
+                            <ChevronContext.Provider value={chevronIcon}>
+                                <SearchContext.Provider value={activeQuery}>{children}</SearchContext.Provider>
+                            </ChevronContext.Provider>
                         </div>
 
-                        <ChevronContext.Provider value={chevronIcon}>
-                            <SearchContext.Provider value={activeQuery}>{children}</SearchContext.Provider>
-                        </ChevronContext.Provider>
+                        {/* bottom: fixed */}
+                        {footer && (
+                            <ChevronContext.Provider value={chevronIcon}>
+                                <div className="sb__footer">{footer}</div>
+                            </ChevronContext.Provider>
+                        )}
                     </div>
-
-                    {/* bottom: fixed */}
-                    {footer && (
-                        <ChevronContext.Provider value={chevronIcon}>
-                            <div className="sb__footer">{footer}</div>
-                        </ChevronContext.Provider>
-                    )}
-                </div>
-            </aside>
-        </ExpandedContext.Provider>
+                </aside>
+            </ExpandedContext.Provider>
         </TooltipContext.Provider>
     );
 }
@@ -734,6 +736,9 @@ function SidebarBody({
  * side: 'start' (default) | 'end'. Which inline edge the sidebar expands from.
  *       'start' is the left in LTR and the right in RTL; 'end' is the opposite.
  *       Uses flex `order`, so it works wherever the <Sidebar> sits among its siblings.
+ *
+ * inset: the sibling <main> (or [data-sb-inset]) becomes a rounded card, and any
+ *        other sidebar in the same row matches.
  */
 export function Sidebar(props) {
     const ctx = useContext(SidebarContext);
